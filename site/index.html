@@ -1,17 +1,89 @@
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Entrion Downloads</title>
-<meta name="description" content="Download Entrion and other apps from Pravat. Android now, iOS coming soon.">
+<title>Entrion - Download</title>
+<meta name="description" content="Entrion is a voice assistant that talks with you in your own language and gets things done on your phone. Free Android download.">
+<meta name="theme-color" content="#0a0b12">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
-</head><body>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a0b12;--ink:#f2f3fa;--mute:#9a9fb8;--line:#22253a;--panel:#11131f;--a:#ff8fa3;--b:#ffc971;--btn:#f2f3fa;--btn-ink:#0a0b12}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+.wrap{max-width:980px;margin:0 auto;padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
+nav{display:flex;justify-content:space-between;align-items:center;padding-block:22px}
+.logo{font:800 20px "Sora",sans-serif;letter-spacing:.02em}
+nav a{color:var(--mute);text-decoration:none;font-size:14px;margin-left:20px}
+nav a:hover{color:var(--ink)}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding-block:48px 72px}
+.chip{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--panel)}
+.chip i{width:7px;height:7px;border-radius:50%;background:var(--b);box-shadow:0 0 10px var(--b)}
+h1{font:800 clamp(40px,7vw,72px)/1.02 "Sora",sans-serif;letter-spacing:-.03em;margin:22px 0 0;text-wrap:balance}
+h1 span{background:linear-gradient(100deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--mute);font-size:18px;max-width:46ch;margin:20px 0 0}
+.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:10px;background:var(--btn);color:var(--btn-ink);font:700 16px/1 "Sora",sans-serif;padding:17px 28px;border-radius:14px;text-decoration:none;border:0;cursor:pointer;box-shadow:0 10px 40px -10px rgba(255,143,163,.55)}
+.btn:hover{transform:translateY(-1px)}
+.btn:focus-visible{outline:2px solid var(--b);outline-offset:3px}
+.ios{font-size:14px;color:var(--mute);border:1px dashed var(--line);border-radius:14px;padding:15px 20px}
+.meta{margin-top:16px;font-size:13px;color:var(--mute);min-height:20px}
+.orb{position:relative;aspect-ratio:1;width:100%;max-width:380px;margin-inline:auto}
+.orb i{position:absolute;inset:0;border-radius:50%}
+.o1{background:radial-gradient(circle at 35% 30%,#fff4 0,transparent 35%),radial-gradient(circle at 50% 55%,var(--a),#7a2f6b 60%,#1a1030 100%);box-shadow:0 0 120px 10px rgba(255,143,163,.3),inset 0 0 60px rgba(255,255,255,.12);animation:breathe 6s ease-in-out infinite}
+.o2{inset:-9%!important;border:1px solid rgba(255,201,113,.35);animation:ring 7s ease-in-out infinite}
+.o3{inset:-20%!important;border:1px solid rgba(255,143,163,.18);animation:ring 7s ease-in-out -3s infinite}
+@keyframes breathe{50%{transform:scale(.96)}}
+@keyframes ring{50%{transform:scale(1.04);opacity:.5}}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;padding-bottom:72px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;min-width:0}
+.card h3{font:700 18px "Sora",sans-serif;margin:0 0 8px}
+.card p{margin:0;color:var(--mute);font-size:15px}
+.steps{border-top:1px solid var(--line);padding-block:48px 24px}
+.steps h2{font:800 28px "Sora",sans-serif;margin:0 0 24px;letter-spacing:-.02em}
+ol{margin:0;padding-left:22px;color:var(--mute);display:grid;gap:10px;max-width:60ch}
+ol b{color:var(--ink);font-weight:600}
+footer{border-top:1px solid var(--line);padding-block:28px 44px;margin-top:40px;color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
+footer a{color:var(--mute);margin-left:18px;text-decoration:none}
+@media(max-width:760px){.hero{grid-template-columns:1fr;padding-block:24px 48px}.orb{max-width:260px;order:-1}nav a{margin-left:14px}}
+@media(prefers-reduced-motion:reduce){.orb i{animation:none!important}}
+</style></head><body>
 <div class="wrap">
-<header class="top"><a class="brand" href="./"><i></i>Pravat</a><nav><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></nav></header>
-<section class="hero"><div class="kicker">Apps by Pravat</div><h1>Download the apps. Skip the sign-up.</h1><p>Pick an app, press download, and install. No account, no forms. Android builds are ready now; iOS is on the way.</p></section>
-<main id="apps" class="list"><p class="note">Loading apps...</p></main>
-<footer class="foot"><span>Pravat. Made by Itoshi Kashikoi.</span><span><a href="privacy.html">Privacy Policy</a> &middot; <a href="terms.html">Terms of Service</a></span></footer>
+<nav><span class="logo">ENTRION</span><div><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></div></nav>
+<section class="hero">
+<div>
+<span class="chip"><i></i><span id="ver">Latest version</span></span>
+<h1>Just talk. <span>Entrion handles it.</span></h1>
+<p class="lead">A voice assistant that speaks your language, remembers you, and works on your phone for you. Ask, plan, play music and get things done hands-free.</p>
+<div class="cta"><a id="dl" class="btn" href="https://github.com/mdimam12120909-blip/Arina/releases/latest/download/Entrion.apk">Download for Android</a><span class="ios">iOS: coming soon</span></div>
+<div class="meta" id="meta">Free. Android 8 or newer.</div>
 </div>
-<script src="app.js"></script>
+<div class="orb" aria-hidden="true"><i class="o3"></i><i class="o2"></i><i class="o1"></i></div>
+</section>
+<section class="grid">
+<div class="card"><h3>Speaks like you</h3><p>Talk in the language you use every day and get answers back in your own voice style.</p></div>
+<div class="card"><h3>Remembers you</h3><p>It keeps your preferences and past talks, so you do not have to repeat yourself.</p></div>
+<div class="card"><h3>Works on your phone</h3><p>Opens apps, sets things up and helps with tasks when you ask.</p></div>
+</section>
+<section class="steps"><h2>How to install</h2>
+<ol><li><b>Tap Download.</b> The file is saved to your phone.</li><li><b>Open the file.</b> If your phone asks, allow installs from this source for your browser.</li><li><b>Tap Install,</b> then open Entrion and start talking.</li></ol>
+</section>
+<footer><span>Entrion by Pravat</span><span><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></span></footer>
+</div>
+<script>
+(function(){
+var REPO="mdimam12120909-blip/Arina";
+fetch("https://api.github.com/repos/"+REPO+"/releases/latest",{headers:{Accept:"application/vnd.github+json"}})
+.then(function(r){if(!r.ok)throw 0;return r.json()})
+.then(function(j){
+ var a=(j.assets||[]).filter(function(x){return x.name==="Entrion.apk"})[0];
+ if(!a)return;
+ var link=a.browser_download_url;
+ if(/^https:\/\/github\.com\//.test(link))document.getElementById("dl").href=link;
+ var n=(j.tag_name||"").replace(/^build-/,""),d=new Date(j.published_at);
+ document.getElementById("ver").textContent="Build "+n+" - "+d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+ document.getElementById("meta").textContent="Free. Android 8 or newer. "+(a.size/1048576).toFixed(0)+" MB.";
+}).catch(function(){});
+})();
+</script>
 </body></html>

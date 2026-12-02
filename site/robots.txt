@@ -1,2 +1,0 @@
-User-agent: *
-Disallow: /Arina/studio-7c3f/
