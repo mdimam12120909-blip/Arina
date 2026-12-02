@@ -1,89 +1,250 @@
 <!doctype html>
 <html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Entrion - Download</title>
 <meta name="description" content="Entrion is a voice assistant that talks with you in your own language and gets things done on your phone. Free Android download.">
-<meta name="theme-color" content="#0a0b12">
+<meta name="theme-color" content="#07080f">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0a0b12;--ink:#f2f3fa;--mute:#9a9fb8;--line:#22253a;--panel:#11131f;--a:#ff8fa3;--b:#ffc971;--btn:#f2f3fa;--btn-ink:#0a0b12}
+:root{--bg:#07080f;--ink:#f4f5fb;--mute:#a0a5bd;--line:rgba(255,255,255,.12);--glass:rgba(16,18,32,.55);--a:#ff8fa3;--b:#ffc971}
 *{box-sizing:border-box}
 html{color-scheme:dark}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Inter",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-.wrap{max-width:980px;margin:0 auto;padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
-nav{display:flex;justify-content:space-between;align-items:center;padding-block:22px}
-.logo{font:800 20px "Sora",sans-serif;letter-spacing:.02em}
-nav a{color:var(--mute);text-decoration:none;font-size:14px;margin-left:20px}
-nav a:hover{color:var(--ink)}
-.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:40px;align-items:center;padding-block:48px 72px}
-.chip{display:inline-flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--panel)}
+#gl{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+#fallback{position:fixed;inset:0;z-index:0;display:none;place-items:center}
+#fallback i{width:min(60vw,360px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff5 0,transparent 35%),radial-gradient(circle at 50% 55%,var(--a),#7a2f6b 60%,#1a1030 100%);box-shadow:0 0 120px 10px rgba(255,143,163,.3)}
+.nogl #fallback{display:grid}
+nav{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:calc(14px + env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) 14px max(20px,env(safe-area-inset-left));background:linear-gradient(#07080fcc,#07080f00)}
+.logo{font:800 19px "Sora",sans-serif;letter-spacing:.14em}
+nav .r{display:flex;align-items:center;gap:18px}
+nav a.l{color:var(--mute);text-decoration:none;font-size:14px}
+nav a.l:hover{color:var(--ink)}
+.pill{background:var(--ink);color:#07080f;font:700 13px/1 "Sora",sans-serif;padding:10px 16px;border-radius:999px;text-decoration:none}
+main{position:relative;z-index:2}
+section{min-height:100vh;min-height:100svh;display:flex;align-items:center;padding-inline:max(20px,env(safe-area-inset-left)) max(20px,env(safe-area-inset-right))}
+.col{width:min(520px,100%);padding-block:96px 56px}
+section.right{justify-content:flex-end}
+.wrap{max-width:1100px;width:100%;margin-inline:auto;display:flex}
+section.right .wrap{justify-content:flex-end}
+.tag{font:700 12px "Sora",sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--b)}
+h1,h2{font-family:"Sora",sans-serif;font-weight:800;letter-spacing:-.035em;line-height:1.02;margin:16px 0 0;text-wrap:balance}
+h1{font-size:clamp(44px,8vw,84px)}
+h2{font-size:clamp(34px,5.5vw,58px)}
+h1 em,h2 em{font-style:normal;background:linear-gradient(100deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{color:var(--mute);font-size:18px;margin:20px 0 0;max-width:44ch}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:30px}
+.btn{display:inline-block;background:var(--ink);color:#07080f;font:700 16px/1 "Sora",sans-serif;padding:18px 28px;border-radius:16px;text-decoration:none;box-shadow:0 14px 50px -12px rgba(255,143,163,.7);transition:transform .2s}
+.btn:hover{transform:translateY(-2px)}
+.btn:focus-visible,.pill:focus-visible,a:focus-visible{outline:2px solid var(--b);outline-offset:3px}
+.soon{font-size:14px;color:var(--mute);border:1px dashed var(--line);border-radius:16px;padding:16px 20px;background:var(--glass)}
+.meta{margin-top:14px;font-size:13px;color:var(--mute);min-height:20px}
+.chip{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:6px 14px;background:var(--glass);backdrop-filter:blur(8px)}
 .chip i{width:7px;height:7px;border-radius:50%;background:var(--b);box-shadow:0 0 10px var(--b)}
-h1{font:800 clamp(40px,7vw,72px)/1.02 "Sora",sans-serif;letter-spacing:-.03em;margin:22px 0 0;text-wrap:balance}
-h1 span{background:linear-gradient(100deg,var(--a),var(--b));-webkit-background-clip:text;background-clip:text;color:transparent}
-.lead{color:var(--mute);font-size:18px;max-width:46ch;margin:20px 0 0}
-.cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px;align-items:center}
-.btn{display:inline-flex;align-items:center;gap:10px;background:var(--btn);color:var(--btn-ink);font:700 16px/1 "Sora",sans-serif;padding:17px 28px;border-radius:14px;text-decoration:none;border:0;cursor:pointer;box-shadow:0 10px 40px -10px rgba(255,143,163,.55)}
-.btn:hover{transform:translateY(-1px)}
-.btn:focus-visible{outline:2px solid var(--b);outline-offset:3px}
-.ios{font-size:14px;color:var(--mute);border:1px dashed var(--line);border-radius:14px;padding:15px 20px}
-.meta{margin-top:16px;font-size:13px;color:var(--mute);min-height:20px}
-.orb{position:relative;aspect-ratio:1;width:100%;max-width:380px;margin-inline:auto}
-.orb i{position:absolute;inset:0;border-radius:50%}
-.o1{background:radial-gradient(circle at 35% 30%,#fff4 0,transparent 35%),radial-gradient(circle at 50% 55%,var(--a),#7a2f6b 60%,#1a1030 100%);box-shadow:0 0 120px 10px rgba(255,143,163,.3),inset 0 0 60px rgba(255,255,255,.12);animation:breathe 6s ease-in-out infinite}
-.o2{inset:-9%!important;border:1px solid rgba(255,201,113,.35);animation:ring 7s ease-in-out infinite}
-.o3{inset:-20%!important;border:1px solid rgba(255,143,163,.18);animation:ring 7s ease-in-out -3s infinite}
-@keyframes breathe{50%{transform:scale(.96)}}
-@keyframes ring{50%{transform:scale(1.04);opacity:.5}}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px;padding-bottom:72px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:24px;min-width:0}
-.card h3{font:700 18px "Sora",sans-serif;margin:0 0 8px}
-.card p{margin:0;color:var(--mute);font-size:15px}
-.steps{border-top:1px solid var(--line);padding-block:48px 24px}
-.steps h2{font:800 28px "Sora",sans-serif;margin:0 0 24px;letter-spacing:-.02em}
-ol{margin:0;padding-left:22px;color:var(--mute);display:grid;gap:10px;max-width:60ch}
+.card{background:var(--glass);border:1px solid var(--line);border-radius:20px;padding:20px 22px;margin-top:22px;backdrop-filter:blur(10px)}
+.card b{font:700 15px "Sora",sans-serif}
+.card p{margin:6px 0 0;color:var(--mute);font-size:15px}
+.scroll{position:absolute;bottom:calc(22px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:var(--mute);display:flex;flex-direction:column;align-items:center;gap:8px}
+.scroll i{width:1px;height:28px;background:linear-gradient(var(--mute),transparent);animation:drip 2s ease-in infinite}
+@keyframes drip{0%{transform:scaleY(0);transform-origin:top}50%{transform:scaleY(1);transform-origin:top}51%{transform-origin:bottom}100%{transform:scaleY(0);transform-origin:bottom}}
+ol{margin:22px 0 0;padding-left:22px;color:var(--mute);display:grid;gap:10px}
 ol b{color:var(--ink);font-weight:600}
-footer{border-top:1px solid var(--line);padding-block:28px 44px;margin-top:40px;color:var(--mute);font-size:14px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
+footer{position:relative;z-index:2;border-top:1px solid var(--line);background:#07080fcc;padding:26px max(20px,env(safe-area-inset-left)) calc(34px + env(safe-area-inset-bottom));color:var(--mute);font-size:14px}
+footer div{max-width:1100px;margin:0 auto;display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}
 footer a{color:var(--mute);margin-left:18px;text-decoration:none}
-@media(max-width:760px){.hero{grid-template-columns:1fr;padding-block:24px 48px}.orb{max-width:260px;order:-1}nav a{margin-left:14px}}
-@media(prefers-reduced-motion:reduce){.orb i{animation:none!important}}
+.pre{opacity:0;transform:translateY(28px)}
+.rv{transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+.in{opacity:1;transform:none}
+@media(max-width:760px){
+ section,section.right{align-items:flex-end;justify-content:flex-start}
+ .col{padding-block:96px 44px;background:linear-gradient(#07080f00,#07080fd9 28%);margin-inline:-20px;padding-inline:20px;width:calc(100% + 40px)}
+ nav a.l{display:none}
+}
+@media(prefers-reduced-motion:reduce){.rv{transition:none}.scroll i{animation:none}}
 </style></head><body>
-<div class="wrap">
-<nav><span class="logo">ENTRION</span><div><a href="privacy.html">Privacy</a><a href="terms.html">Terms</a></div></nav>
-<section class="hero">
-<div>
-<span class="chip"><i></i><span id="ver">Latest version</span></span>
-<h1>Just talk. <span>Entrion handles it.</span></h1>
-<p class="lead">A voice assistant that speaks your language, remembers you, and works on your phone for you. Ask, plan, play music and get things done hands-free.</p>
-<div class="cta"><a id="dl" class="btn" href="https://github.com/mdimam12120909-blip/Arina/releases/latest/download/Entrion.apk">Download for Android</a><span class="ios">iOS: coming soon</span></div>
-<div class="meta" id="meta">Free. Android 8 or newer.</div>
-</div>
-<div class="orb" aria-hidden="true"><i class="o3"></i><i class="o2"></i><i class="o1"></i></div>
-</section>
-<section class="grid">
-<div class="card"><h3>Speaks like you</h3><p>Talk in the language you use every day and get answers back in your own voice style.</p></div>
-<div class="card"><h3>Remembers you</h3><p>It keeps your preferences and past talks, so you do not have to repeat yourself.</p></div>
-<div class="card"><h3>Works on your phone</h3><p>Opens apps, sets things up and helps with tasks when you ask.</p></div>
-</section>
-<section class="steps"><h2>How to install</h2>
-<ol><li><b>Tap Download.</b> The file is saved to your phone.</li><li><b>Open the file.</b> If your phone asks, allow installs from this source for your browser.</li><li><b>Tap Install,</b> then open Entrion and start talking.</li></ol>
-</section>
-<footer><span>Entrion by Pravat</span><span><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></span></footer>
-</div>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div id="fallback" aria-hidden="true"><i></i></div>
+<nav><span class="logo">ENTRION</span><div class="r"><a class="l" href="privacy.html">Privacy</a><a class="l" href="terms.html">Terms</a><a class="pill dl" href="https://github.com/mdimam12120909-blip/Arina/releases/latest/download/Entrion.apk">Download</a></div></nav>
+<main>
+<section id="s0"><div class="wrap"><div class="col">
+<span class="chip rv"><i></i><span id="ver">Latest version</span></span>
+<h1 class="rv">Just talk.<br><em>Entrion handles it.</em></h1>
+<p class="lead rv">A voice assistant that speaks your language, remembers you, and works on your phone for you.</p>
+<div class="cta rv"><a class="btn dl" href="https://github.com/mdimam12120909-blip/Arina/releases/latest/download/Entrion.apk">Download for Android</a><span class="soon">iOS: coming soon</span></div>
+<div class="meta rv" id="meta">Free. Android 8 or newer.</div>
+</div></div><div class="scroll" aria-hidden="true">Scroll<i></i></div></section>
+
+<section id="s1" class="right"><div class="wrap"><div class="col">
+<span class="tag rv">Voice</span>
+<h2 class="rv">It speaks <em>like you.</em></h2>
+<p class="lead rv">Talk in the language you use every day. Entrion listens, answers out loud, and keeps the conversation natural.</p>
+</div></div></section>
+
+<section id="s2"><div class="wrap"><div class="col">
+<span class="tag rv">Memory</span>
+<h2 class="rv">It <em>remembers</em> you.</h2>
+<p class="lead rv">Your preferences and past talks stay with you, so you never start from zero.</p>
+</div></div></section>
+
+<section id="s3" class="right"><div class="wrap"><div class="col">
+<span class="tag rv">Action</span>
+<h2 class="rv">It works <em>on your phone.</em></h2>
+<p class="lead rv">Ask Entrion to open apps, play music or get something set up. It does the steps while you keep your hands free.</p>
+</div></div></section>
+
+<section id="s4"><div class="wrap"><div class="col">
+<span class="tag rv">Get it</span>
+<h2 class="rv">Say hello to <em>Entrion.</em></h2>
+<div class="cta rv"><a class="btn dl" href="https://github.com/mdimam12120909-blip/Arina/releases/latest/download/Entrion.apk">Download for Android</a><span class="soon">iOS: coming soon</span></div>
+<div class="card rv"><b>How to install</b>
+<ol><li><b>Tap Download.</b> The file is saved to your phone.</li><li><b>Open the file.</b> If your phone asks, allow installs from this source for your browser.</li><li><b>Tap Install,</b> then open Entrion and start talking.</li></ol></div>
+</div></div></section>
+</main>
+<footer><div><span>Entrion by Pravat</span><span><a href="privacy.html">Privacy Policy</a><a href="terms.html">Terms of Service</a></span></div></footer>
+
+<script src="three.min.js"></script>
 <script>
 (function(){
-var REPO="mdimam12120909-blip/Arina";
-fetch("https://api.github.com/repos/"+REPO+"/releases/latest",{headers:{Accept:"application/vnd.github+json"}})
+/* ---------- latest release ---------- */
+fetch("https://api.github.com/repos/mdimam12120909-blip/Arina/releases/latest",{headers:{Accept:"application/vnd.github+json"}})
 .then(function(r){if(!r.ok)throw 0;return r.json()})
 .then(function(j){
- var a=(j.assets||[]).filter(function(x){return x.name==="Entrion.apk"})[0];
- if(!a)return;
- var link=a.browser_download_url;
- if(/^https:\/\/github\.com\//.test(link))document.getElementById("dl").href=link;
+ var a=(j.assets||[]).filter(function(x){return x.name==="Entrion.apk"})[0];if(!a)return;
+ if(/^https:\/\/github\.com\//.test(a.browser_download_url))document.querySelectorAll(".dl").forEach(function(e){e.href=a.browser_download_url});
  var n=(j.tag_name||"").replace(/^build-/,""),d=new Date(j.published_at);
  document.getElementById("ver").textContent="Build "+n+" - "+d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
  document.getElementById("meta").textContent="Free. Android 8 or newer. "+(a.size/1048576).toFixed(0)+" MB.";
 }).catch(function(){});
+
+/* ---------- text reveal ---------- */
+var rv=[].slice.call(document.querySelectorAll(".rv"));
+if("IntersectionObserver" in window){
+ var io=new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){e.target.classList.add("in");io.unobserve(e.target)}})},{threshold:.15});
+ rv.forEach(function(e,i){if(e.getBoundingClientRect().top>innerHeight*.9)e.classList.add("pre");e.style.transitionDelay=(i%4)*90+"ms";io.observe(e)});
+ rv.forEach(function(e){if(!e.classList.contains("pre"))e.classList.add("in")});
+}
+
+/* ---------- 3D scene ---------- */
+var cv=document.getElementById("gl"),T=window.THREE,ren;
+try{
+ if(!T)throw 0;
+ ren=new T.WebGLRenderer({canvas:cv,antialias:innerWidth>900,alpha:false,powerPreference:"high-performance"});
+}catch(e){document.documentElement.classList.add("nogl");return}
+var low=Math.min(innerWidth,innerHeight)<700||(navigator.hardwareConcurrency||4)<=4;
+ren.setPixelRatio(Math.min(devicePixelRatio||1,low?1.25:2));
+ren.setClearColor(0x07080f,1);
+var scene=new T.Scene(),cam=new T.PerspectiveCamera(45,1,.1,100);cam.position.z=7;
+scene.fog=new T.FogExp2(0x07080f,.035);
+
+var NOISE=[
+"vec3 mod289(vec3 x){return x-floor(x*(1./289.))*289.;}",
+"vec4 mod289(vec4 x){return x-floor(x*(1./289.))*289.;}",
+"vec4 permute(vec4 x){return mod289(((x*34.)+1.)*x);}",
+"vec4 tis(vec4 r){return 1.79284291400159-0.85373472095314*r;}",
+"float snoise(vec3 v){",
+" const vec2 C=vec2(1./6.,1./3.);const vec4 D=vec4(0.,.5,1.,2.);",
+" vec3 i=floor(v+dot(v,C.yyy));vec3 x0=v-i+dot(i,C.xxx);",
+" vec3 g=step(x0.yzx,x0.xyz);vec3 l=1.-g;vec3 i1=min(g.xyz,l.zxy);vec3 i2=max(g.xyz,l.zxy);",
+" vec3 x1=x0-i1+C.xxx;vec3 x2=x0-i2+C.yyy;vec3 x3=x0-D.yyy;",
+" i=mod289(i);",
+" vec4 p=permute(permute(permute(i.z+vec4(0.,i1.z,i2.z,1.))+i.y+vec4(0.,i1.y,i2.y,1.))+i.x+vec4(0.,i1.x,i2.x,1.));",
+" float n_=.142857142857;vec3 ns=n_*D.wyz-D.xzx;",
+" vec4 j=p-49.*floor(p*ns.z*ns.z);",
+" vec4 x_=floor(j*ns.z);vec4 y_=floor(j-7.*x_);",
+" vec4 x=x_*ns.x+ns.yyyy;vec4 y=y_*ns.x+ns.yyyy;vec4 h=1.-abs(x)-abs(y);",
+" vec4 b0=vec4(x.xy,y.xy);vec4 b1=vec4(x.zw,y.zw);",
+" vec4 s0=floor(b0)*2.+1.;vec4 s1=floor(b1)*2.+1.;vec4 sh=-step(h,vec4(0.));",
+" vec4 a0=b0.xzyw+s0.xzyw*sh.xxyy;vec4 a1=b1.xzyw+s1.xzyw*sh.zzww;",
+" vec3 p0=vec3(a0.xy,h.x);vec3 p1=vec3(a0.zw,h.y);vec3 p2=vec3(a1.xy,h.z);vec3 p3=vec3(a1.zw,h.w);",
+" vec4 nm=tis(vec4(dot(p0,p0),dot(p1,p1),dot(p2,p2),dot(p3,p3)));",
+" p0*=nm.x;p1*=nm.y;p2*=nm.z;p3*=nm.w;",
+" vec4 m=max(.6-vec4(dot(x0,x0),dot(x1,x1),dot(x2,x2),dot(x3,x3)),0.);m=m*m;",
+" return 42.*dot(m*m,vec4(dot(p0,x0),dot(p1,x1),dot(p2,x2),dot(p3,x3)));",
+"}"].join("\n");
+
+var U={uTime:{value:0},uAmp:{value:.28},uFreq:{value:1.3},
+ uC1:{value:new T.Color("#ff8fa3")},uC2:{value:new T.Color("#ffc971")},uC3:{value:new T.Color("#3b1a63")}};
+var orbMat=new T.ShaderMaterial({uniforms:U,
+ vertexShader:NOISE+"\nuniform float uTime,uAmp,uFreq;varying vec3 vNr;varying vec3 vV;varying float vN;\nfloat dsp(vec3 d){float n=snoise(d*uFreq+vec3(0.,uTime*.35,uTime*.2));float n2=snoise(d*uFreq*2.3-vec3(uTime*.25));return n*uAmp+n2*uAmp*.28;}\nvec3 P(vec3 d){return d*(1.45+dsp(d));}\nvoid main(){vec3 n=normalize(position);vec3 t=normalize(cross(n,vec3(0.,1.,.0001)));vec3 b=cross(n,t);float e=.03;vec3 p0=P(n);vec3 pa=P(normalize(n+t*e));vec3 pb=P(normalize(n+b*e));vec3 nn=normalize(cross(pa-p0,pb-p0));vN=snoise(n*uFreq+vec3(0.,uTime*.35,uTime*.2));vNr=normalMatrix*nn;vec4 mv=modelViewMatrix*vec4(p0,1.);vV=-mv.xyz;gl_Position=projectionMatrix*mv;}",
+ fragmentShader:"precision highp float;uniform vec3 uC1,uC2,uC3;varying vec3 vNr;varying vec3 vV;varying float vN;\nvoid main(){vec3 n=normalize(vNr);vec3 v=normalize(vV);float f=pow(1.-max(dot(n,v),0.),2.4);float k=smoothstep(-.6,.8,vN);vec3 col=mix(uC3,uC1,k);col=mix(col,uC2,f*.85+smoothstep(.45,1.,vN)*.3);col+=f*.3;vec3 l=normalize(vec3(-.5,.7,.6));float s=pow(max(dot(reflect(-l,n),v),0.),36.);col+=s*.5;gl_FragColor=vec4(col,1.);}"
+});
+var orbGeo=new T.IcosahedronGeometry(1.45,low?16:26);
+var orb=new T.Mesh(orbGeo,orbMat);
+var rig=new T.Group();rig.add(orb);scene.add(rig);
+
+/* rings */
+var ringMat=new T.MeshBasicMaterial({color:0xffc971,transparent:true,opacity:.5,blending:T.AdditiveBlending,depthWrite:false});
+var rings=[];
+[2.2,2.7,3.25].forEach(function(r,i){var m=new T.Mesh(new T.TorusGeometry(r,.006+i*.002,6,160),ringMat.clone());m.rotation.set(1.1+i*.5,i*.9,i*.4);rig.add(m);rings.push(m)});
+
+/* voice ring */
+var N=160,vg=new T.BufferGeometry(),vp=new Float32Array(N*3);vg.setAttribute("position",new T.BufferAttribute(vp,3));
+var voice=new T.LineLoop(vg,new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}));
+var voice2=new T.LineLoop(vg,new T.LineBasicMaterial({color:0xffc971,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}));
+voice2.scale.setScalar(1.12);rig.add(voice,voice2);
+
+/* particles */
+var PN=low?900:2200,pg=new T.BufferGeometry(),pp=new Float32Array(PN*3),pc=new Float32Array(PN);
+for(var i=0;i<PN;i++){var r=3.5+Math.random()*9,t=Math.random()*6.2832,u=Math.acos(2*Math.random()-1);pp[i*3]=r*Math.sin(u)*Math.cos(t);pp[i*3+1]=r*Math.sin(u)*Math.sin(t)*.7;pp[i*3+2]=r*Math.cos(u)-2;pc[i]=Math.random()}
+pg.setAttribute("position",new T.BufferAttribute(pp,3));
+var starMat=new T.PointsMaterial({color:0xffffff,size:low?.05:.04,transparent:true,opacity:.85,sizeAttenuation:true,blending:T.AdditiveBlending,depthWrite:false});
+var stars=new T.Points(pg,starMat);scene.add(stars);
+
+/* phone frame */
+var phoneG=new T.EdgesGeometry(new T.BoxGeometry(1.5,3,.16));
+var phone=new T.LineSegments(phoneG,new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}));
+var phone2=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.3,2.7,.1)),new T.LineBasicMaterial({color:0xffc971,transparent:true,opacity:0,blending:T.AdditiveBlending,depthWrite:false}));
+rig.add(phone,phone2);
+
+/* keyframes per section: x (desktop), y, scale, amp, freq, palette */
+var KF=[
+ {x:1.9,y:0,s:1,amp:.2,fq:1.2,c:["#ff8fa3","#ffc971","#3b1a63"]},
+ {x:-1.9,y:0,s:1.05,amp:.1,fq:2.2,c:["#6ee7ff","#b794ff","#12163f"]},
+ {x:1.9,y:0,s:.95,amp:.3,fq:.9,c:["#ffb36b","#ff7a9c","#3a1233"]},
+ {x:-1.9,y:0,s:.8,amp:.08,fq:1.5,c:["#7dffc4","#5aa9ff","#0b2540"]},
+ {x:1.6,y:0,s:1.15,amp:.22,fq:1.2,c:["#ff8fa3","#ffc971","#3b1a63"]}
+];
+var cur={x:1.9,y:0,s:1,amp:.28,fq:1.3,w:[1,0,0,0,0],c:[new T.Color("#ff8fa3"),new T.Color("#ffc971"),new T.Color("#3b1a63")]};
+var cols=KF.map(function(k){return k.c.map(function(h){return new T.Color(h)})});
+function ss(t){return t*t*(3-2*t)}
+var mx=0,my=0,tmx=0,tmy=0,sc=0,tsc=0,narrow=false;
+function size(){var w=innerWidth,h=innerHeight;ren.setSize(w,h,false);cam.aspect=w/h;narrow=w/h<.9||w<760;cam.position.z=narrow?9.2:7;cam.updateProjectionMatrix()}
+addEventListener("resize",size);size();
+addEventListener("pointermove",function(e){tmx=e.clientX/innerWidth*2-1;tmy=e.clientY/innerHeight*2-1},{passive:true});
+function read(){var h=document.documentElement.scrollHeight-innerHeight;tsc=h>0?scrollY/innerHeight:0}
+addEventListener("scroll",read,{passive:true});read();
+
+var reduce=matchMedia("(prefers-reduced-motion: reduce)").matches,clock=new T.Clock(),visible=true;
+document.addEventListener("visibilitychange",function(){visible=!document.hidden;if(visible)loop()});
+var tmp=new T.Color();
+function loop(){
+ if(!visible)return;requestAnimationFrame(loop);
+ var dt=Math.min(clock.getDelta(),.05),t=reduce?0:clock.elapsedTime;
+ sc+=(tsc-sc)*Math.min(1,dt*5);mx+=(tmx-mx)*Math.min(1,dt*3);my+=(tmy-my)*Math.min(1,dt*3);
+ var s=Math.max(0,Math.min(4,sc)),i0=Math.floor(s),i1=Math.min(4,i0+1),f=ss(s-i0),A=KF[i0],B=KF[i1];
+ var L=function(a,b){return a+(b-a)*f};
+ var tx=L(A.x,B.x),ty=L(A.y,B.y),ts=L(A.s,B.s);
+ if(narrow){tx=0;ty=1.9;ts*=.62}
+ rig.position.x+=(tx-rig.position.x)*Math.min(1,dt*6);rig.position.y+=(ty-rig.position.y)*Math.min(1,dt*6);
+ var sS=rig.scale.x+(ts-rig.scale.x)*Math.min(1,dt*6);rig.scale.setScalar(sS);
+ U.uAmp.value=L(A.amp,B.amp)*(.85+.15*Math.sin(t*1.7));U.uFreq.value=L(A.fq,B.fq);U.uTime.value=t;
+ for(var k=0;k<3;k++){tmp.copy(cols[i0][k]).lerp(cols[i1][k],f);[U.uC1,U.uC2,U.uC3][k].value.copy(tmp)}
+ for(var q=0;q<5;q++)cur.w[q]=Math.max(0,1-Math.abs(s-q));
+ rig.rotation.y=t*.12+mx*.35+sc*.5;rig.rotation.x=my*.2;
+ orb.rotation.y=t*.08;
+ rings.forEach(function(r,j){r.rotation.z+=dt*(.12+j*.07)*(j%2?-1:1);r.rotation.x+=dt*.05;r.material.opacity=.12+.5*(cur.w[0]+cur.w[2]+cur.w[4])*(.6+.2*j)});
+ var wv=cur.w[1],pos=vg.attributes.position.array;
+ for(var n=0;n<N;n++){var a=n/N*6.2832,rr=2.05+.35*wv*(Math.sin(a*7+t*3.2)*.5+Math.sin(a*13-t*2.1)*.35+Math.sin(a*3+t*1.3)*.4);pos[n*3]=Math.cos(a)*rr;pos[n*3+1]=Math.sin(a)*rr;pos[n*3+2]=0}
+ vg.attributes.position.needsUpdate=true;
+ voice.material.opacity=wv*.9;voice2.material.opacity=wv*.45;
+ var ph=cur.w[3];phone.material.opacity=ph*.85;phone2.material.opacity=ph*.5;
+ phone.position.z=phone2.position.z=2.0*ph;phone.rotation.y=phone2.rotation.y=Math.sin(t*.6)*.35;
+ stars.rotation.y=t*.02+sc*.35;stars.rotation.x=sc*.08;stars.position.z=-sc*.4;
+ starMat.color.copy(U.uC2.value).lerp(new T.Color(0xffffff),.5);
+ cam.position.x=mx*.25;cam.position.y=-my*.18;cam.lookAt(0,narrow?.9:0,0);
+ ren.render(scene,cam);
+}
+loop();
 })();
 </script>
 </body></html>
