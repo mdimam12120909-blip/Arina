@@ -130,29 +130,34 @@ class MainActivity : FragmentActivity() {
                     com.arina.assistant.ui.OnboardingScreen(engine, onPermission = ::requestItem, onAssistant = { openSafely(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }) { onboarded = true }
                     return@ArinaTheme
                 }
-                MainScreen(
-                    vm = engine,
-                    onMicClick = {
+                val micClick: () -> Unit = {
                         if (hasMic()) engine.onMicTap() else {
                             wantsToStart = false
                             micPermission.launch(Manifest.permission.RECORD_AUDIO)
                         }
-                    },
-                    onPower = {
+                    }
+                val powerClick: () -> Unit = {
                         if (engine.overlayOn.value) OverlayService.stop(this)
                         else {
                             wantsToStart = true
                             startArina()
                         }
-                    },
-                    onPermission = ::requestItem,
-                    onGrantAll = {
-                        val missing = PermissionCenter.missingRuntime(this)
-                        if (missing.isNotEmpty()) phonePermissions.launch(missing)
-                        else openNextSpecial()
-                    },
-                    onAppInfo = { openSafely(PermissionCenter.appInfoIntent(this)) }
-                )
+                    }
+                val classic: @androidx.compose.runtime.Composable () -> Unit = {
+                    MainScreen(
+                        vm = engine,
+                        onMicClick = micClick,
+                        onPower = powerClick,
+                        onPermission = ::requestItem,
+                        onGrantAll = {
+                            val missing = PermissionCenter.missingRuntime(this)
+                            if (missing.isNotEmpty()) phonePermissions.launch(missing)
+                            else openNextSpecial()
+                        },
+                        onAppInfo = { openSafely(PermissionCenter.appInfoIntent(this)) }
+                    )
+                }
+                if (BuildConfig.ENTRIX) com.arina.assistant.entrix.EntrixHome(engine, micClick, powerClick, classic) else classic()
             }
         }
         // Opening the app turns Arina on in the background, unless we came here from the floating avatar.

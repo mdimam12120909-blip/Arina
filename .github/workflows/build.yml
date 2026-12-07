@@ -32,6 +32,13 @@ jobs:
             echo "TAVILY_API_KEY=${{ secrets.TAVILY_API_KEY }}"
           } > local.properties
 
+      - name: Fetch the Entrix hand and face models
+        run: |
+          mkdir -p app/src/entrix/assets
+          curl -fsSL -o app/src/entrix/assets/gesture_recognizer.task https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task
+          curl -fsSL -o app/src/entrix/assets/blaze_face_short_range.tflite https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+          ls -la app/src/entrix/assets
+
       - name: Build debug APK
         run: |
           set +e

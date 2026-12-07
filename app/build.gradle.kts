@@ -75,6 +75,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+    // The hand and face models are memory-mapped straight from the APK, so they must not be compressed.
+    androidResources { noCompress += listOf("task", "tflite") }
     buildFeatures {
         compose = true
         buildConfig = true
@@ -101,4 +103,10 @@ dependencies {
     implementation("androidx.credentials:credentials-play-services-auth:1.3.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
+
+    // Entrix only: camera + on-device hand and face understanding (Entrion stays exactly as it was).
+    "entrixImplementation"("androidx.camera:camera-core:1.3.4")
+    "entrixImplementation"("androidx.camera:camera-camera2:1.3.4")
+    "entrixImplementation"("androidx.camera:camera-lifecycle:1.3.4")
+    "entrixImplementation"("com.google.mediapipe:tasks-vision:0.10.14")
 }
