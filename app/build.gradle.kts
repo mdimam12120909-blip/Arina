@@ -46,12 +46,22 @@ android {
         create("user") {
             dimension = "edition"
             buildConfigField("boolean", "ADMIN_APP", "false")
+            buildConfigField("boolean", "ENTRIX", "false")
+        }
+        // Entrix: the next generation. Same accounts, data and Admin console as Entrion, its own look, installs next to it.
+        create("entrix") {
+            dimension = "edition"
+            applicationIdSuffix = ".entrix"
+            versionNameSuffix = "-entrix"
+            buildConfigField("boolean", "ADMIN_APP", "false")
+            buildConfigField("boolean", "ENTRIX", "true")
         }
         create("admin") {
             dimension = "edition"
             applicationIdSuffix = ".admin"
             versionNameSuffix = "-admin"
             buildConfigField("boolean", "ADMIN_APP", "true")
+            buildConfigField("boolean", "ENTRIX", "false")
         }
     }
 

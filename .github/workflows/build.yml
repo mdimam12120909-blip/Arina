@@ -48,6 +48,7 @@ jobs:
         run: |
           cp app/build/outputs/apk/user/debug/app-user-debug.apk Entrion.apk
           cp app/build/outputs/apk/admin/debug/app-admin-debug.apk Entrion-Admin.apk
-          gh release create "build-${{ github.run_number }}" Entrion.apk Entrion-Admin.apk \
+          cp app/build/outputs/apk/entrix/debug/app-entrix-debug.apk Entrix.apk
+          gh release create "build-${{ github.run_number }}" Entrion.apk Entrion-Admin.apk Entrix.apk \
             --title "Entrion build ${{ github.run_number }}" \
-            --notes "Entrion.apk is the app for everyone. Entrion-Admin.apk is the admin console (installs next to it)."
+            --notes "Entrion.apk is the original app (no longer updated). Entrix.apk is the next generation, same accounts and data. Entrion-Admin.apk is the admin console for both."
