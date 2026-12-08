@@ -207,8 +207,30 @@ class OverlayService : Service() {
         }
 
     /** Shows the permission / picture / phone-control popups in their own window, and the edge glow on demand. */
+    private var glowView: android.view.View? = null
+
     private fun watchStage(engine: ArinaEngine) {
         val wm = windowManager ?: return
+        if (com.arina.assistant.BuildConfig.ENTRIX) {
+            // Entrix awake: a blue glow around the whole screen, over every app, never blocking touches.
+            scope.launch {
+                snapshotFlow { engine.status.value != com.arina.assistant.ui.Status.Idle }.collect { awake ->
+                    if (awake && glowView == null) {
+                        val lp = WindowManager.LayoutParams(
+                            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            PixelFormat.TRANSLUCENT
+                        )
+                        val v = composeView { EdgeGlow() }
+                        runCatching { wm.addView(v, lp); glowView = v }
+                    } else if (!awake) {
+                        glowView?.let { runCatching { wm.removeView(it) } }
+                        glowView = null
+                    }
+                }
+            }
+        }
         val width = (resources.displayMetrics.widthPixels * 0.94f).toInt()
 
         scope.launch {
@@ -233,6 +255,8 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        glowView?.let { runCatching { windowManager?.removeView(it) } }
+        glowView = null
         stageView?.let { runCatching { windowManager?.removeView(it) } }
         stageView = null
         lineView?.let { runCatching { windowManager?.removeView(it) } }

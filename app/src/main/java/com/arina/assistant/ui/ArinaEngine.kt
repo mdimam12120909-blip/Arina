@@ -558,6 +558,8 @@ class ArinaEngine private constructor(private val app: Application) {
             }
         }
         override fun closeWindow(): String { window.value = null; return "OK: window closed." }
+        override fun askAgent(agent: Int, task: String): String = doAgent(agent.coerceIn(1, 3), task)
+        override fun silenceAgents(): String { com.arina.assistant.ai.AgentVoice.stop(); return "OK: the agents are quiet." }
         override fun showInterface(title: String, html: String): String {
             if (html.length < 40) return "ERROR: the html was empty."
             uiPage.value = title.ifBlank { "Entrix" } to html.take(200_000)
@@ -1827,6 +1829,24 @@ class ArinaEngine private constructor(private val app: Application) {
         } catch (e: Exception) {
             "ERROR: could not build the plan: ${(e.message ?: e.javaClass.simpleName).take(120)}"
         }
+    }
+
+    /** Runs on the tool thread. One helper agent works on a task with its own key and may speak the answer in its own voice. */
+    private fun doAgent(n: Int, task: String): String {
+        if (task.isBlank()) return "ERROR: no task given."
+        val role = when (n) { 1 -> com.arina.assistant.ai.KeyRole.Research; 2 -> com.arina.assistant.ai.KeyRole.Workflow; else -> com.arina.assistant.ai.KeyRole.Agent }
+        val who = when (n) { 1 -> "a careful researcher"; 2 -> "a planner and writer"; else -> "a practical daily-life and phone helper" }
+        scope.launch { caption.value = "Agent $n is working…" }
+        val sys = "You are Agent $n, $who, helping Entrix who leads you. Answer the task directly and usefully in at most 70 words of plain spoken sentences, in the same language as the task. No markdown, no lists, no greetings."
+        val answer = try {
+            gemini.generate(sys, task, slow = true, role = role).trim()
+        } catch (e: Exception) { return "ERROR: agent $n could not work: ${(e.message ?: e.javaClass.simpleName).take(120)}" }
+        if (answer.isBlank()) return "ERROR: agent $n gave no answer."
+        scope.launch { caption.value = "Agent $n: " + answer.take(160) }
+        val l = com.arina.assistant.ai.EntrixLocal
+        val prov = l.setting(app, "voice_provider", "gemini")
+        val spoke = if (prov != "gemini") com.arina.assistant.ai.AgentVoice.say(prov, l.get(app, "key_$prov"), l.setting(app, "agent${n}_voice_$prov"), l.setting(app, "voice_model_$prov"), answer) == "" else false
+        return "OK: Agent $n answered" + (if (spoke) " (and spoke it aloud in its own voice)" else "") + ": " + answer
     }
 
     private fun startWorkflow(goal: String, skill: com.arina.assistant.ai.Skill? = null): String {

@@ -97,6 +97,11 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
             Field("$provider API key" + if (saved(k)) "  - saved" else "", typed[k].orEmpty(), true) { typed[k] = it }
             val vid = "voice_id_$provider"
             Field("Voice ID", typed[vid] ?: EntrixLocal.setting(ctx, vid), false) { typed[vid] = it }
+            Text("Helper agents speak with the same key; give each its own voice ID.", color = Color.White.copy(alpha = .6f), fontSize = 12.sp)
+            (1..3).forEach { n ->
+                val an = "agent${n}_voice_$provider"
+                Field("Agent $n voice ID", typed[an] ?: EntrixLocal.setting(ctx, an), false) { typed[an] = it }
+            }
             val vm2 = "voice_model_$provider"
             Field("Model (leave empty for the default)", typed[vm2] ?: EntrixLocal.setting(ctx, vm2), false) { typed[vm2] = it }
         }
@@ -104,7 +109,7 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
         Chip("SAVE", Amber) {
             typed.forEach { (name, v) ->
                 when {
-                    name.startsWith("voice_id_") || name.startsWith("voice_model_") -> EntrixLocal.setSetting(ctx, name, v)
+                    name.startsWith("voice_id_") || name.startsWith("voice_model_") || name.startsWith("agent") -> EntrixLocal.setSetting(ctx, name, v)
                     v.isNotBlank() -> EntrixLocal.put(ctx, name, v)
                 }
             }
