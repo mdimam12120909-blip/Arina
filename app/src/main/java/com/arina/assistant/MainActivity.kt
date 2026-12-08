@@ -109,7 +109,7 @@ class MainActivity : FragmentActivity() {
                 }
                 if (!BuildConfig.ADMIN_APP) com.arina.assistant.ui.UpdatePrompt(engine)   // the admin app is updated by installing Entrion-Admin.apk, not from the published user build
                 if (!engine.signedIn.value && !engine.skippedSignIn.value) {
-                    SignInScreen(engine)
+                    if (BuildConfig.ENTRIX) com.arina.assistant.entrix.EntrixSignIn(engine) else SignInScreen(engine)
                     return@ArinaTheme
                 }
                 if (BuildConfig.ADMIN_APP) {
@@ -157,7 +157,17 @@ class MainActivity : FragmentActivity() {
                         onAppInfo = { openSafely(PermissionCenter.appInfoIntent(this)) }
                     )
                 }
-                if (BuildConfig.ENTRIX) com.arina.assistant.entrix.EntrixHome(engine, micClick, powerClick, classic) else classic()
+                val settingsPage: @androidx.compose.runtime.Composable () -> Unit = {
+                    com.arina.assistant.ui.PermissionsPage(
+                        engine, ::requestItem,
+                        {
+                            val missing = PermissionCenter.missingRuntime(this)
+                            if (missing.isNotEmpty()) phonePermissions.launch(missing) else openNextSpecial()
+                        },
+                        { openSafely(PermissionCenter.appInfoIntent(this)) }
+                    )
+                }
+                if (BuildConfig.ENTRIX) com.arina.assistant.entrix.EntrixHome(engine, micClick, powerClick, classic, settingsPage) else classic()
             }
         }
         // Opening the app turns Arina on in the background, unless we came here from the floating avatar.

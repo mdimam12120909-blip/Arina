@@ -5,6 +5,6 @@ import com.arina.assistant.ui.ArinaEngine
 
 /** Entrix screen exists only in the Entrix edition; the other editions never call this. */
 @Composable
-fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, classic: @Composable () -> Unit) {
+fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, classic: @Composable () -> Unit, settings: @Composable () -> Unit) {
     classic()
 }

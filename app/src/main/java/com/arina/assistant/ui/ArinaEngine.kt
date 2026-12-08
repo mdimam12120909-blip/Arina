@@ -559,6 +559,7 @@ class ArinaEngine private constructor(private val app: Application) {
         }
         override fun closeWindow(): String { window.value = null; return "OK: window closed." }
         override fun askAgent(agent: Int, task: String): String = doAgent(agent.coerceIn(1, 3), task)
+        override fun callAgents(topic: String): String = doCallAgents(topic)
         override fun silenceAgents(): String { com.arina.assistant.ai.AgentVoice.stop(); return "OK: the agents are quiet." }
         override fun showInterface(title: String, html: String): String {
             if (html.length < 40) return "ERROR: the html was empty."
@@ -1321,7 +1322,10 @@ class ArinaEngine private constructor(private val app: Application) {
             { keyForRole(KeyRole.Talk) },
             { gemini.liveSystemPrompt() },
             ToolRunner(device, memory, { scope.launch { reloadFacts() } }, hooks, mcp),
-            { if (persona.value == Persona.Aurion) Cloud.cfg(app, "live_voice_male", Defaults.LIVE_VOICE_AURION) else Cloud.cfg(app, "live_voice_female", Defaults.LIVE_VOICE_ARINA) },
+            {
+                if (com.arina.assistant.BuildConfig.ENTRIX) com.arina.assistant.ai.EntrixLocal.setting(app, "vv_entrix").ifBlank { Defaults.LIVE_VOICE_ARINA }
+                else if (persona.value == Persona.Aurion) Cloud.cfg(app, "live_voice_male", Defaults.LIVE_VOICE_AURION) else Cloud.cfg(app, "live_voice_female", Defaults.LIVE_VOICE_ARINA)
+            },
             object : GeminiLive.Callbacks {
                 override fun onLevel(level: Float) { scope.launch { if (status.value == Status.Listening) this@ArinaEngine.level.floatValue = level } }
                 override fun onUserSpeaking() { scope.launch { notice.value = null; caption.value = ""; status.value = Status.Thinking } }
@@ -1354,12 +1358,11 @@ class ArinaEngine private constructor(private val app: Application) {
             {
                 if (com.arina.assistant.BuildConfig.ENTRIX) {
                     val l = com.arina.assistant.ai.EntrixLocal
-                    val prov = l.setting(app, "voice_provider", "gemini")
+                    val prov = l.setting(app, "vp_entrix", "gemini")
                     val k = l.get(app, "key_$prov")
-                    val v = l.setting(app, "voice_id_$prov")
-                    val tm = "gemini-live-2.5-flash"
+                    val v = l.setting(app, "vv_entrix")
                     if (prov == "gemini" || k.isBlank() || v.isBlank()) null
-                    else GeminiLive.TtsCfg(v, l.setting(app, "voice_model_$prov"), tm, userKey = k, provider = prov)
+                    else GeminiLive.TtsCfg(v, "", "gemini-live-2.5-flash", userKey = k, provider = prov)
                 } else {
                 // Admin chose the second voice: Cartesia. It needs its own voice id for the chosen agent.
                 val gk = if (persona.value == Persona.Aurion) "cartesia_voice_male" else "cartesia_voice_female"
@@ -1831,6 +1834,41 @@ class ArinaEngine private constructor(private val app: Application) {
         }
     }
 
+    /** Speaks [text] in helper agent [n]'s own voice, blocking until done. True if it was spoken. */
+    private fun speakAs(n: Int, text: String): Boolean {
+        val l = com.arina.assistant.ai.EntrixLocal
+        val prov = l.setting(app, "vp_agent$n", "gemini")
+        val role = when (n) { 1 -> com.arina.assistant.ai.KeyRole.Research; 2 -> com.arina.assistant.ai.KeyRole.Workflow; else -> com.arina.assistant.ai.KeyRole.Agent }
+        val key = if (prov == "gemini") keyForRole(role) else l.get(app, "key_$prov")
+        val voice = l.setting(app, "vv_agent$n")
+        return com.arina.assistant.ai.AgentVoice.say(prov, key, voice, "", text) == ""
+    }
+
+    /** All three agents come together, one after another, each introduces itself in its own voice and asks the user a question. */
+    private fun doCallAgents(topic: String): String {
+        val names = listOf("Agent 1, the researcher", "Agent 2, the planner and writer", "Agent 3, the phone and daily-life helper")
+        val roles = listOf(com.arina.assistant.ai.KeyRole.Research, com.arina.assistant.ai.KeyRole.Workflow, com.arina.assistant.ai.KeyRole.Agent)
+        Thread {
+            val lines = mutableListOf<String>()
+            val cards = StringBuilder()
+            for (n in 1..3) {
+                val sys = "You are ${names[n - 1]}, part of Entrix's team, speaking aloud to your boss Sir who just called the team. In at most 40 words of plain spoken sentences, in the language of his topic (Bengali if unsure): say who you are in a few words, say one useful thought about the topic, then ask him ONE short question from your own area. No markdown."
+                val line = try { gemini.generate(sys, "Topic: " + topic.ifBlank { "a general hello and what he needs today" }, role = roles[n - 1]).trim() } catch (e: Exception) { "" }
+                if (line.isBlank()) continue
+                lines += "Agent $n: $line"
+                cards.append("<div class=c><b>Agent $n</b><p>${line.replace("<", "&lt;")}</p></div>")
+                scope.launch {
+                    caption.value = "Agent $n: " + line.take(160)
+                    uiPage.value = "The team" to ("<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>body{margin:0;padding:14px;background:#06101f;color:#e8f4ff;font-family:sans-serif}.c{background:rgba(60,140,255,.14);border:1px solid rgba(80,170,255,.45);border-radius:16px;padding:12px 14px;margin:0 0 12px;animation:i .6s ease both}b{color:#6fd0ff;letter-spacing:2px;font-size:12px}p{margin:6px 0 0;font-size:16px;line-height:1.45}@keyframes i{from{opacity:0;transform:translateY(10px)}to{opacity:1}}</style><h3 style='color:#6fd0ff;letter-spacing:3px;margin:4px 0 14px'>THE TEAM</h3>" + cards.toString())
+                    window.value = "ui"
+                }
+                speakAs(n, line)
+            }
+            if (liveSession.active) liveSession.sendText("The three agents finished speaking to Sir. Their questions: " + lines.joinToString(" | ") + ". Now stay quiet and listen to his answers; when he answers, reply briefly, and use ask_agent to hand the answer to the right agent.")
+        }.apply { isDaemon = true }.start()
+        return "OK: the team is gathering now and will speak one after another in their own voices. Say nothing until they finish."
+    }
+
     /** Runs on the tool thread. One helper agent works on a task with its own key and may speak the answer in its own voice. */
     private fun doAgent(n: Int, task: String): String {
         if (task.isBlank()) return "ERROR: no task given."
@@ -1843,9 +1881,7 @@ class ArinaEngine private constructor(private val app: Application) {
         } catch (e: Exception) { return "ERROR: agent $n could not work: ${(e.message ?: e.javaClass.simpleName).take(120)}" }
         if (answer.isBlank()) return "ERROR: agent $n gave no answer."
         scope.launch { caption.value = "Agent $n: " + answer.take(160) }
-        val l = com.arina.assistant.ai.EntrixLocal
-        val prov = l.setting(app, "voice_provider", "gemini")
-        val spoke = if (prov != "gemini") com.arina.assistant.ai.AgentVoice.say(prov, l.get(app, "key_$prov"), l.setting(app, "agent${n}_voice_$prov"), l.setting(app, "voice_model_$prov"), answer) == "" else false
+        val spoke = speakAs(n, answer)
         return "OK: Agent $n answered" + (if (spoke) " (and spoke it aloud in its own voice)" else "") + ": " + answer
     }
 

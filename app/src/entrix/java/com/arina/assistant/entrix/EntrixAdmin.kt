@@ -76,47 +76,38 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
         }
 
         val typed = remember { mutableStateMapOf<String, String>() }
-        var provider by remember { mutableStateOf(EntrixLocal.setting(ctx, "voice_provider", "gemini")) }
+        val prov = remember { mutableStateMapOf<String, String>() }
         fun saved(name: String) = EntrixLocal.get(ctx, name).isNotBlank()
+        fun provOf(spk: String) = prov[spk] ?: EntrixLocal.setting(ctx, "vp_$spk", "gemini")
 
-        Text("Gemini keys", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
-        listOf("Entrix (main brain and voice)" to "gemini_entrix", "Agent 1 (research)" to "gemini_agent1", "Agent 2 (workflows)" to "gemini_agent2", "Agent 3 (phone and background)" to "gemini_agent3").forEach { (label, name) ->
-            Field(label + if (saved(name)) "  - saved" else "", typed[name].orEmpty(), true) { typed[name] = it }
+        Text("Each one has its own Gemini key and its own voice. Gemini voice: type the voice name (for example Puck, Kore, Charon, Aoede). Cartesia or Fish: type the voice ID.", color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
+        listOf("entrix" to "Entrix (main)", "agent1" to "Agent 1 (researcher)", "agent2" to "Agent 2 (planner)", "agent3" to "Agent 3 (phone helper)").forEach { (spk, label) ->
+            Text(label, color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+            val gk = "gemini_$spk"
+            Field("Gemini API key" + if (saved(gk)) "  - saved" else "", typed[gk].orEmpty(), true) { typed[gk] = it }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("gemini" to "GEMINI", "cartesia" to "CARTESIA", "fish" to "FISH").forEach { (id, l) ->
+                    Chip(l, if (provOf(spk) == id) Amber else Cyan.copy(alpha = .5f)) { prov[spk] = id }
+                }
+            }
+            val vk = "vv_$spk"
+            Field(if (provOf(spk) == "gemini") "Voice name" else "Voice ID", typed[vk] ?: EntrixLocal.setting(ctx, vk), false) { typed[vk] = it }
         }
 
-        Text("Voice", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("gemini" to "GEMINI", "eleven" to "ELEVEN", "cartesia" to "CARTESIA", "fish" to "FISH").forEach { (id, label) ->
-                Chip(label, if (provider == id) Amber else Cyan.copy(alpha = .5f)) { provider = id }
-            }
-        }
-        if (provider == "gemini") {
-            Text("Entrix speaks with the Gemini voice.", color = Color.White.copy(alpha = .7f), fontSize = 13.sp)
-        } else {
-            val k = "key_$provider"
-            Field("$provider API key" + if (saved(k)) "  - saved" else "", typed[k].orEmpty(), true) { typed[k] = it }
-            val vid = "voice_id_$provider"
-            Field("Voice ID", typed[vid] ?: EntrixLocal.setting(ctx, vid), false) { typed[vid] = it }
-            Text("Helper agents speak with the same key; give each its own voice ID.", color = Color.White.copy(alpha = .6f), fontSize = 12.sp)
-            (1..3).forEach { n ->
-                val an = "agent${n}_voice_$provider"
-                Field("Agent $n voice ID", typed[an] ?: EntrixLocal.setting(ctx, an), false) { typed[an] = it }
-            }
-            val vm2 = "voice_model_$provider"
-            Field("Model (leave empty for the default)", typed[vm2] ?: EntrixLocal.setting(ctx, vm2), false) { typed[vm2] = it }
+        Text("Voice service keys (only if you use them)", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+        listOf("key_cartesia" to "Cartesia API key", "key_fish" to "Fish Audio API key").forEach { (k, label) ->
+            Field(label + if (saved(k)) "  - saved" else "", typed[k].orEmpty(), true) { typed[k] = it }
         }
 
         Chip("SAVE", Amber) {
             typed.forEach { (name, v) ->
-                when {
-                    name.startsWith("voice_id_") || name.startsWith("voice_model_") || name.startsWith("agent") -> EntrixLocal.setSetting(ctx, name, v)
-                    v.isNotBlank() -> EntrixLocal.put(ctx, name, v)
-                }
+                if (name.startsWith("vv_")) EntrixLocal.setSetting(ctx, name, v)
+                else if (v.isNotBlank()) EntrixLocal.put(ctx, name, v)
             }
-            EntrixLocal.setSetting(ctx, "voice_provider", provider)
+            prov.forEach { (spk, v) -> EntrixLocal.setSetting(ctx, "vp_$spk", v) }
             typed.keys.filter { it.startsWith("gemini_") || it.startsWith("key_") }.forEach { typed[it] = "" }
             vm.reloadLocalKeys()
-            msg = "Saved on this phone."
+            msg = "Saved on this phone. Restart the voice (tap the orb twice) to use the new voice."
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 13.sp)
         Text("Keys are encrypted and stay on this phone. They go only to the company that owns each key.", color = Color.White.copy(alpha = .55f), fontSize = 12.sp)

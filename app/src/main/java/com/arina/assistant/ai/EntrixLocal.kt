@@ -68,14 +68,10 @@ object EntrixLocal {
     fun setSetting(c: Context, name: String, value: String) = prefs(c).edit().putString("s_$name", value.trim()).apply()
 }
 
-/** Speaks with the person's own ElevenLabs, Cartesia or Fish Audio key straight from the phone. All return raw 24 kHz 16-bit mono. */
+/** Speaks with the person's own Cartesia or Fish Audio key straight from the phone. All return raw 24 kHz 16-bit mono. */
 object DirectVoice {
     private val J = "application/json".toMediaType()
     fun request(provider: String, key: String, text: String, voice: String, model: String, lang: String): okhttp3.Request = when (provider) {
-        "eleven" -> okhttp3.Request.Builder()
-            .url("https://api.elevenlabs.io/v1/text-to-speech/${voice.trim()}/stream?output_format=pcm_24000")
-            .header("xi-api-key", key.trim())
-            .post(org.json.JSONObject().put("text", text).put("model_id", model.ifBlank { "eleven_multilingual_v2" }).toString().toRequestBody(J)).build()
         "fish" -> okhttp3.Request.Builder()
             .url("https://api.fish.audio/v1/tts")
             .header("Authorization", "Bearer ${key.trim()}").header("model", model.ifBlank { "s1" })

@@ -17,6 +17,7 @@ interface ToolHooks {
     fun showInterface(title: String, html: String): String = "ERROR: not available."
     fun askAgent(agent: Int, task: String): String = "ERROR: not available."
     fun silenceAgents(): String = "ERROR: not available."
+    fun callAgents(topic: String): String = "ERROR: not available."
     fun useSkill(name: String, task: String): String
     fun saveSkill(name: String, whenText: String, steps: String): String
     fun listSkills(): String
@@ -85,6 +86,8 @@ class ToolRunner(
             put(decl("ask_agent", "Hand a task to one of your three helper agents. Agent 1 is the researcher (facts, comparisons, background), agent 2 is the planner and writer (drafts, structure, step-by-step work), agent 3 is the phone and daily-life helper (reminders, practical checks, short advice). The agent works with its own brain and may speak its answer aloud in its own voice. Use it for a second opinion or to split a bigger job; you may call several agents one after another. Then tell the user in one short line what the agent found; do not repeat everything.", listOf(
                 Triple("agent", "STRING", "1, 2 or 3."),
                 Triple("task", "STRING", "What the agent should do, in full, in the user's language."))))
+            put(decl("call_agents", "Call all three helper agents together as a team. Use it when the user says to call, summon or gather the agents or the team, or wants to talk with all of them (for example in Bengali: এজেন্টদের ডাকো, সবাইকে ডাকো). They come one after another, each in its own voice, introduce themselves and ask the user one question each about the topic. After calling this, stay quiet until the result says they finished, then listen to the user's answers.", listOf(
+                Triple("topic", "STRING", "What the team should talk with the user about, or empty for a general hello."))))
             put(decl("silence_agents", "Make all helper agents stop talking right now."))
             put(decl("show_interface", "Design and show a custom screen yourself, by writing its code. Use it whenever you start or finish a task and a visual would help: progress of a job, a result, a dashboard, a chart, a timer, a form, a checklist, a countdown, a status board, an animated 'working' scene. Write ONE complete self-contained HTML document with inline CSS and JavaScript only (no external files, no network, no images from the web). Make it beautiful: dark translucent blue glass look, rounded cards, soft glow, smooth CSS animations, large readable text, works at phone width. It replaces the previous interface when you call it again, so you can update a live screen by sending a new version.", listOf(
                 Triple("title", "STRING", "Short title of the screen."),
@@ -258,6 +261,7 @@ class ToolRunner(
             "open_window" -> hooks.openWindow(args.optString("kind"))
             "close_window" -> hooks.closeWindow()
             "ask_agent" -> hooks.askAgent(args.optString("agent").trim().toIntOrNull() ?: 1, args.optString("task"))
+            "call_agents" -> hooks.callAgents(args.optString("topic"))
             "silence_agents" -> hooks.silenceAgents()
             "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("html"))
             "use_skill" -> hooks.useSkill(args.optString("name"), args.optString("task"))

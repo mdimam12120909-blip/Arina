@@ -3,22 +3,47 @@ package com.arina.assistant.ai
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.util.Base64
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
 
-/** Lets a helper agent speak in its own voice (ElevenLabs, Cartesia or Fish Audio, the person's own key). Blocking; call off the main thread. */
+/** Lets a helper agent speak in its own voice (Gemini voice name, or Cartesia / Fish voice id). Blocking until it has finished speaking; call off the main thread. */
 object AgentVoice {
     @Volatile private var track: AudioTrack? = null
+    private val J = "application/json".toMediaType()
 
-    /** Returns "" when it spoke, or a short reason. */
+    private fun geminiPcm(key: String, voice: String, text: String): ByteArray {
+        val body = JSONObject()
+            .put("contents", org.json.JSONArray().put(JSONObject().put("parts", org.json.JSONArray().put(JSONObject().put("text", text)))))
+            .put("generationConfig", JSONObject()
+                .put("responseModalities", org.json.JSONArray().put("AUDIO"))
+                .put("speechConfig", JSONObject().put("voiceConfig", JSONObject().put("prebuiltVoiceConfig", JSONObject().put("voiceName", voice.ifBlank { "Puck" })))))
+        val req = Request.Builder().url("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent")
+            .header("x-goog-api-key", key.trim()).post(body.toString().toRequestBody(J)).build()
+        Gateway.client.newCall(req).execute().use { r ->
+            val t = r.body?.string().orEmpty()
+            if (!r.isSuccessful) throw java.io.IOException("HTTP ${r.code}")
+            val d = JSONObject(t).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getJSONObject("inlineData").getString("data")
+            return Base64.decode(d, Base64.DEFAULT)
+        }
+    }
+
+    /** provider: gemini (voice = voice name, key = that agent's Gemini key), cartesia or fish (voice = voice id). Returns "" when it spoke, or a short reason. */
     fun say(provider: String, key: String, voice: String, model: String, text: String): String {
-        if (key.isBlank() || voice.isBlank()) return "no voice set"
+        if (key.isBlank()) return "no key"
+        if (provider != "gemini" && voice.isBlank()) return "no voice"
         return try {
             stop()
-            val lang = if (text.any { it in 'ঀ'..'৿' }) "bn" else "en"
-            val pcm = Gateway.client.newCall(DirectVoice.request(provider, key, text.take(500), voice, model, lang)).execute().use { r ->
+            val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn" else "en"
+            val pcm = if (provider == "gemini") geminiPcm(key, voice, text.take(600))
+            else Gateway.client.newCall(DirectVoice.request(provider, key, text.take(500), voice, model, lang)).execute().use { r ->
                 if (!r.isSuccessful) return "HTTP ${r.code}"
                 r.body?.bytes() ?: ByteArray(0)
             }
             if (pcm.isEmpty()) return "empty audio"
+            val frames = pcm.size / 2
             val t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(24000).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
@@ -26,9 +51,11 @@ object AgentVoice {
             t.write(pcm, 0, pcm.size)
             track = t
             t.play()
+            val end = System.currentTimeMillis() + frames * 1000L / 24000 + 400
+            while (track === t && System.currentTimeMillis() < end && t.playbackHeadPosition < frames) Thread.sleep(80)
             ""
         } catch (e: Exception) { e.message?.take(100) ?: "failed" }
     }
 
-    fun stop() { runCatching { track?.stop(); track?.release() }; track = null }
+    fun stop() { val t = track; track = null; runCatching { t?.stop(); t?.release() } }
 }

@@ -1601,7 +1601,7 @@ private fun AdminSecrets(vm: ArinaEngine) {
 }
 
 @Composable
-private fun PermissionsPage(vm: ArinaEngine, onPermission: (PermItem) -> Unit, onGrantAll: () -> Unit, onAppInfo: () -> Unit) {
+internal fun PermissionsPage(vm: ArinaEngine, onPermission: (PermItem) -> Unit, onGrantAll: () -> Unit, onAppInfo: () -> Unit) {
     PageColumn {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Turn on what you want the agent to be able to do. You can change any of these later.", color = ArinaColors.Muted, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.weight(1f))

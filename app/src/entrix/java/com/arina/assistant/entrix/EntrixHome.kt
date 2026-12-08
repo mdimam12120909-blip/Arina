@@ -103,7 +103,7 @@ private val HAND_LINES = listOf(
  * your voice, your hand in front of the camera, or plain touch.
  */
 @Composable
-fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, classic: @Composable () -> Unit) {
+fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, classic: @Composable () -> Unit, settings: @Composable () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? ComponentActivity
 
@@ -179,6 +179,17 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
     }
 
     if (screen == "admin") { EntrixAdmin(vm) { screen = null }; return }
+    if (screen == "settings") {
+        Box(Modifier.fillMaxSize().background(Ink)) {
+            Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 52.dp).navigationBarsPadding()) { settings() }
+            Text("CLOSE", color = Cyan, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                modifier = Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(12.dp).clip(RoundedCornerShape(50))
+                    .border(1.dp, Cyan.copy(alpha = .6f), RoundedCornerShape(50)).clickable { screen = null }.padding(horizontal = 14.dp, vertical = 8.dp))
+            Text("SETTINGS", color = Cyan, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 4.sp,
+                modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(start = 16.dp, top = 18.dp))
+        }
+        return
+    }
 
     if (screen == "classic") {
         Box(Modifier.fillMaxSize()) {
@@ -227,6 +238,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                 )
             }
             if (gestureOn) CameraHud(engine)
+            Text("SETTINGS", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "settings" }.padding(horizontal = 10.dp, vertical = 6.dp))
             Text("ADMIN", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "admin" }.padding(horizontal = 10.dp, vertical = 6.dp))
         }
