@@ -1,6 +1,7 @@
 package com.arina.assistant
 
 import android.content.Context
+import com.arina.assistant.BuildConfig
 
 /**
  * API keys and voice names. Values typed in Settings are stored on the phone and win over the keys baked in
@@ -36,7 +37,12 @@ object Keys {
     private fun signedIn(c: Context) = c.applicationContext.getSharedPreferences("cloud", Context.MODE_PRIVATE).getString("refresh", "").orEmpty().isNotEmpty()
 
     /** Signed in: five placeholders, one per job; the real keys are on the server. Otherwise nothing. */
-    fun geminiSlots(c: Context): List<String> = List(GEMINI_SLOTS) { i -> if (signedIn(c)) "proxy:$i" else "" }
+    fun geminiSlots(c: Context): List<String> =
+        if (BuildConfig.ENTRIX) {
+            // Entrix: its own keys, on this phone only. Slot 0 = Entrix, slots 2, 3, 4 = the three agents.
+            val l = com.arina.assistant.ai.EntrixLocal
+            listOf(l.get(c, "gemini_entrix"), "", l.get(c, "gemini_agent1"), l.get(c, "gemini_agent2"), l.get(c, "gemini_agent3"))
+        } else List(GEMINI_SLOTS) { i -> if (signedIn(c)) "proxy:$i" else "" }
 
     /** All non-empty Gemini keys joined by new lines, the form the clients read. */
     fun gemini(c: Context): String = geminiSlots(c).filter { it.isNotBlank() }.joinToString("\n")

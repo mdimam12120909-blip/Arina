@@ -110,7 +110,7 @@ class GeminiLive(
         val c = ttsCfg ?: return
         val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn" else "en"
         val t0 = System.currentTimeMillis()
-        val req = if (c.userKey.isNotEmpty()) CartesiaDirect.request(c.userKey, text, c.voice, c.model, lang) else Gateway.tts(text, c.voice, c.model, lang, c.provider)
+        val req = if (c.userKey.isNotEmpty()) DirectVoice.request(c.provider, c.userKey, text, c.voice, c.model, lang) else Gateway.tts(text, c.voice, c.model, lang, c.provider)
         Gateway.client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
                 val body = r.body?.string().orEmpty().take(160)
@@ -407,7 +407,7 @@ class GeminiLive(
     }
 
     /** Tools whose result the user is waiting to hear. If the model stays silent after one, it is nudged to say it. */
-    private val MUST_SPEAK = setOf("stop_listening", "play_song", "generate_image", "diagram", "send_message", "look_screen", "look_camera", "make_plan", "open_window", "close_window", "get_status", "task_status", "read_notifications", "list_tasks", "list_routines",
+    private val MUST_SPEAK = setOf("stop_listening", "play_song", "generate_image", "diagram", "send_message", "look_screen", "look_camera", "make_plan", "open_window", "close_window", "show_interface", "get_status", "task_status", "read_notifications", "list_tasks", "list_routines",
         "list_skills", "phone_control", "app_action", "scan_phone", "termux", "tap_text", "press_button", "open_settings")
     @Volatile private var spokenSince = 0L
     private val guardHandler = android.os.Handler(android.os.Looper.getMainLooper())

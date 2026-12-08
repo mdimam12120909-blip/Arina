@@ -178,6 +178,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         }
     }
 
+    if (screen == "admin") { EntrixAdmin(vm) { screen = null }; return }
+
     if (screen == "classic") {
         Box(Modifier.fillMaxSize()) {
             classic()
@@ -201,6 +203,7 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         Modifier.fillMaxSize().background(Ink).onSizeChanged { area = it },
     ) {
         Backdrop()
+        ActiveGlow(status != Status.Idle)
 
         // The orb: tap to talk, drag to turn.
         Box(
@@ -224,6 +227,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                 )
             }
             if (gestureOn) CameraHud(engine)
+            Text("ADMIN", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "admin" }.padding(horizontal = 10.dp, vertical = 6.dp))
         }
 
         // What Entrix just said or heard.
@@ -286,6 +291,7 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         when (vm.window.value) {
             "plan" -> vm.planDoc.value?.let { PlanWindow(it) { vm.window.value = null } }
             "camera" -> CameraWindow(engine) { vm.window.value = null }
+            "ui" -> vm.uiPage.value?.let { UiWindow(it.first, it.second) { vm.window.value = null } }
         }
 
         // Approval requests can be answered by thumb as well as by touch.
@@ -345,6 +351,37 @@ private fun PlanWindow(doc: ArinaEngine.PlanDoc, onClose: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UiWindow(title: String, html: String, onClose: () -> Unit) {
+    WindowFrame(title.uppercase(), onClose) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                android.webkit.WebView(c).apply {
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    settings.javaScriptEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    settings.domStorageEnabled = false
+                    settings.javaScriptCanOpenWindowsAutomatically = false
+                    // The screen Entrix writes is closed in: nothing can be loaded from or sent to the network.
+                    webViewClient = object : android.webkit.WebViewClient() {
+                        override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
+                            val u = r?.url?.toString().orEmpty()
+                            return if (u.startsWith("data:") || u == "about:blank") null
+                            else android.webkit.WebResourceResponse("text/plain", "utf-8", java.io.ByteArrayInputStream(ByteArray(0)))
+                        }
+                        override fun shouldOverrideUrlLoading(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?) = true
+                    }
+                }
+            },
+            update = { w ->
+                if (w.tag != html) { w.tag = html; w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) }
+            },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+        )
     }
 }
 
@@ -563,5 +600,23 @@ private fun DrawScope.orbLines(c: Offset, r: Float, yaw: Float, pitch: Float) {
             seg(prev, cur)
             prev = cur
         }
+    }
+}
+
+/** A soft blue glow around the edges of the screen while Entrix is awake. */
+@Composable
+private fun ActiveGlow(on: Boolean) {
+    val a by androidx.compose.animation.core.animateFloatAsState(if (on) 1f else 0f, tween(500), label = "glow")
+    if (a <= 0.01f) return
+    val pulse by androidx.compose.animation.core.rememberInfiniteTransition(label = "p").animateFloat(
+        .55f, 1f, androidx.compose.animation.core.infiniteRepeatable(tween(1600, easing = LinearEasing), androidx.compose.animation.core.RepeatMode.Reverse), label = "pp",
+    )
+    androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+        val c = Color(0xFF2F8CFF).copy(alpha = .55f * a * pulse)
+        val t = 90.dp.toPx()
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c, Color.Transparent), endY = t))
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, c), startY = size.height - t))
+        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(c, Color.Transparent), endX = t))
+        drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(Color.Transparent, c), startX = size.width - t))
     }
 }

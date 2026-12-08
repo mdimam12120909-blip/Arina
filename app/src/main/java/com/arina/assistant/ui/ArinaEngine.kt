@@ -320,6 +320,8 @@ class ArinaEngine private constructor(private val app: Application) {
     class PlanDoc(val title: String, val summary: String, val steps: List<Pair<String, String>>)
     val window = mutableStateOf<String?>(null)
     val planDoc = mutableStateOf<PlanDoc?>(null)
+    /** A screen Entrix wrote itself: title to HTML. */
+    val uiPage = mutableStateOf<Pair<String, String>?>(null)
     /** A setting the user must switch on by hand; shown over any app so it can be done from where they are. */
     val permAsk = mutableStateOf<PermRequest?>(null)
     val agentActive = mutableStateOf(false)
@@ -335,6 +337,9 @@ class ArinaEngine private constructor(private val app: Application) {
      * Each Gemini key has one job: 1 Arina's conversation, 2 Aurion's conversation, 3 research, 4 workflows and
      * skills, 5 phone agent, camera and background thoughts. A job with no key of its own uses the first key that exists.
      */
+    /** Entrix: re-reads the keys typed in its Admin screen. */
+    fun reloadLocalKeys() { geminiSlots.clear(); geminiSlots.addAll(Keys.geminiSlots(app)) }
+
     fun keyForRole(role: KeyRole): String {
         val slot = when (role) {
             KeyRole.Talk -> if (persona.value == Persona.Aurion) 1 else 0
@@ -553,6 +558,12 @@ class ArinaEngine private constructor(private val app: Application) {
             }
         }
         override fun closeWindow(): String { window.value = null; return "OK: window closed." }
+        override fun showInterface(title: String, html: String): String {
+            if (html.length < 40) return "ERROR: the html was empty."
+            uiPage.value = title.ifBlank { "Entrix" } to html.take(200_000)
+            window.value = "ui"
+            return "OK: the screen '${title.take(40)}' is now shown. Send a new version with show_interface to update it."
+        }
         override fun useSkill(name: String, task: String): String {
             val sk = skillStore.find(name) ?: return "ERROR: no skill named '$name'. Saved skills: " + skillStore.all().joinToString { it.name }
             return startWorkflow(task.ifBlank { name }, sk)
@@ -1339,6 +1350,15 @@ class ArinaEngine private constructor(private val app: Application) {
                 }
             },
             {
+                if (com.arina.assistant.BuildConfig.ENTRIX) {
+                    val l = com.arina.assistant.ai.EntrixLocal
+                    val prov = l.setting(app, "voice_provider", "gemini")
+                    val k = l.get(app, "key_$prov")
+                    val v = l.setting(app, "voice_id_$prov")
+                    val tm = "gemini-live-2.5-flash"
+                    if (prov == "gemini" || k.isBlank() || v.isBlank()) null
+                    else GeminiLive.TtsCfg(v, l.setting(app, "voice_model_$prov"), tm, userKey = k, provider = prov)
+                } else {
                 // Admin chose the second voice: Cartesia. It needs its own voice id for the chosen agent.
                 val gk = if (persona.value == Persona.Aurion) "cartesia_voice_male" else "cartesia_voice_female"
                 val own = hasExtras && creatorPrefs.getString(gk, "").orEmpty().isNotBlank()
@@ -1353,6 +1373,7 @@ class ArinaEngine private constructor(private val app: Application) {
                 }
                 else if (Cloud.cfg(app, "voice_engine", "gemini") != "cartesia") null
                 else Cloud.cfg(app, gk, "").trim().let { v -> if (v.isBlank()) null else GeminiLive.TtsCfg(v, model, textModel) }
+                }
             }
         )
     }

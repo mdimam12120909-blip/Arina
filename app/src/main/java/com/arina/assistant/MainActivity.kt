@@ -169,7 +169,7 @@ class MainActivity : FragmentActivity() {
     private fun handleAssist(i: Intent?) {
         if (i?.getBooleanExtra(EXTRA_FROM_ASSIST, false) != true) return
         i.removeExtra(EXTRA_FROM_ASSIST)
-        if (BuildConfig.ADMIN_APP || !engine.signedIn.value) return
+        if (BuildConfig.ADMIN_APP || (!engine.signedIn.value && !BuildConfig.ENTRIX)) return
         if (!hasMic()) { micPermission.launch(Manifest.permission.RECORD_AUDIO); return }
         if (!engine.micOn.value) engine.onMicTap()
     }

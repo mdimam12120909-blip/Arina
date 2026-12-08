@@ -14,6 +14,7 @@ interface ToolHooks {
     fun makePlan(topic: String, details: String): String = "ERROR: not available."
     fun openWindow(kind: String): String = "ERROR: not available."
     fun closeWindow(): String = "ERROR: not available."
+    fun showInterface(title: String, html: String): String = "ERROR: not available."
     fun useSkill(name: String, task: String): String
     fun saveSkill(name: String, whenText: String, steps: String): String
     fun listSkills(): String
@@ -79,6 +80,9 @@ class ToolRunner(
                 Triple("details", "STRING", "Any extra wishes: time available, level, goal. Empty if none."))))
             put(decl("open_window", "Open a window on screen. kind is 'camera' to show the user himself live through the front camera, or 'plan' to show the last plan again.", listOf(Triple("kind", "STRING", "camera or plan"))))
             put(decl("close_window", "Close the window that is open on screen."))
+            put(decl("show_interface", "Design and show a custom screen yourself, by writing its code. Use it whenever you start or finish a task and a visual would help: progress of a job, a result, a dashboard, a chart, a timer, a form, a checklist, a countdown, a status board, an animated 'working' scene. Write ONE complete self-contained HTML document with inline CSS and JavaScript only (no external files, no network, no images from the web). Make it beautiful: dark translucent blue glass look, rounded cards, soft glow, smooth CSS animations, large readable text, works at phone width. It replaces the previous interface when you call it again, so you can update a live screen by sending a new version.", listOf(
+                Triple("title", "STRING", "Short title of the screen."),
+                Triple("html", "STRING", "The full HTML document source."))))
         }
         put(decl("open_app", "Open an installed app.", listOf(Triple("app_name", "STRING", "App name in English as shown on the phone, e.g. WhatsApp, YouTube, Camera, Chrome."))))
         put(decl("call_contact", "Call a saved contact or a phone number.", listOf(Triple("name_or_number", "STRING", "Contact name as spoken, or digits of a phone number."))))
@@ -247,6 +251,7 @@ class ToolRunner(
             "make_plan" -> hooks.makePlan(args.optString("topic"), args.optString("details"))
             "open_window" -> hooks.openWindow(args.optString("kind"))
             "close_window" -> hooks.closeWindow()
+            "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("html"))
             "use_skill" -> hooks.useSkill(args.optString("name"), args.optString("task"))
             "save_skill" -> hooks.saveSkill(args.optString("name"), args.optString("when"), args.optString("steps"))
             "list_skills" -> hooks.listSkills()
