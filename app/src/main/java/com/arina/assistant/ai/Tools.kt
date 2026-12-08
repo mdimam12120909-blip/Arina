@@ -11,6 +11,9 @@ interface ToolHooks {
     fun deepResearch(topic: String): String
     fun runWorkflow(goal: String): String
     fun lookCamera(question: String): String
+    fun makePlan(topic: String, details: String): String = "ERROR: not available."
+    fun openWindow(kind: String): String = "ERROR: not available."
+    fun closeWindow(): String = "ERROR: not available."
     fun useSkill(name: String, task: String): String
     fun saveSkill(name: String, whenText: String, steps: String): String
     fun listSkills(): String
@@ -70,6 +73,13 @@ class ToolRunner(
 
     fun declarations(): JSONArray = JSONArray().apply {
         mcp?.declarations()?.let { for (i in 0 until it.length()) put(it.get(i)) }
+        if (com.arina.assistant.BuildConfig.ENTRIX) {
+            put(decl("make_plan", "Build a written plan or step-by-step guideline on any subject and show it in a window on screen. Use when the user says make a plan, a guideline, a roadmap, a study plan, a schedule for something. After it returns, say the headline of the plan in one or two sentences.", listOf(
+                Triple("topic", "STRING", "The subject of the plan, in the user's own words."),
+                Triple("details", "STRING", "Any extra wishes: time available, level, goal. Empty if none."))))
+            put(decl("open_window", "Open a window on screen. kind is 'camera' to show the user himself live through the front camera, or 'plan' to show the last plan again.", listOf(Triple("kind", "STRING", "camera or plan"))))
+            put(decl("close_window", "Close the window that is open on screen."))
+        }
         put(decl("open_app", "Open an installed app.", listOf(Triple("app_name", "STRING", "App name in English as shown on the phone, e.g. WhatsApp, YouTube, Camera, Chrome."))))
         put(decl("call_contact", "Call a saved contact or a phone number.", listOf(Triple("name_or_number", "STRING", "Contact name as spoken, or digits of a phone number."))))
         put(decl("send_sms", "Send an SMS text message.", listOf(
@@ -234,6 +244,9 @@ class ToolRunner(
             "deep_research" -> hooks.deepResearch(args.optString("topic"))
             "run_workflow" -> hooks.runWorkflow(args.optString("goal"))
             "look_camera" -> hooks.lookCamera(args.optString("question"))
+            "make_plan" -> hooks.makePlan(args.optString("topic"), args.optString("details"))
+            "open_window" -> hooks.openWindow(args.optString("kind"))
+            "close_window" -> hooks.closeWindow()
             "use_skill" -> hooks.useSkill(args.optString("name"), args.optString("task"))
             "save_skill" -> hooks.saveSkill(args.optString("name"), args.optString("when"), args.optString("steps"))
             "list_skills" -> hooks.listSkills()

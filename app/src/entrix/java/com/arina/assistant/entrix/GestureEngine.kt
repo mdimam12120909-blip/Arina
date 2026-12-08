@@ -70,6 +70,9 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
     private var pointing = false
     private val twoPi = (2 * PI).toFloat()
 
+    /** When set before start(), the camera also feeds this live preview (the camera window). */
+    @Volatile var surface: androidx.camera.core.Preview.SurfaceProvider? = null
+
     fun start(owner: LifecycleOwner) {
         if (running.value) return
         error.value = ""
@@ -95,7 +98,12 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
                             .build()
                         analysis.setAnalyzer(exec) { proxy -> analyze(proxy) }
                         p.unbindAll()
-                        p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                        val sp = surface
+                        if (sp != null) {
+                            val pv = androidx.camera.core.Preview.Builder().build()
+                            pv.setSurfaceProvider(sp)
+                            p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, pv, analysis)
+                        } else p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
                         running.value = true
                     } catch (e: Throwable) {
                         error.value = "The camera could not start."
@@ -231,7 +239,7 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
 
         // A held hand sign.
         if (sign != signName) { signName = sign; signSince = now; signFired = false }
-        if (sign != "None" && sign != "Open_Palm" && sign != "Pointing_Up" && !signFired && now - signSince > 700) {
+        if (sign != "None" && sign != "Pointing_Up" && !signFired && now - signSince > (if (sign == "Open_Palm") 1200 else 700)) {
             signFired = true
             listener.onSign(sign)
         }

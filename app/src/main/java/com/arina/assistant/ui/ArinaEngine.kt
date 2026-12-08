@@ -315,6 +315,11 @@ class ArinaEngine private constructor(private val app: Application) {
     // ---- Cards, approvals and big jobs ---------------------------------------------------------
     val card = mutableStateOf<Card?>(null)
     val approval = mutableStateOf<Approval?>(null)
+
+    /** Entrix: the window the voice opened ("camera" or "plan"), and the last plan built. */
+    class PlanDoc(val title: String, val summary: String, val steps: List<Pair<String, String>>)
+    val window = mutableStateOf<String?>(null)
+    val planDoc = mutableStateOf<PlanDoc?>(null)
     /** A setting the user must switch on by hand; shown over any app so it can be done from where they are. */
     val permAsk = mutableStateOf<PermRequest?>(null)
     val agentActive = mutableStateOf(false)
@@ -534,6 +539,20 @@ class ArinaEngine private constructor(private val app: Application) {
         override fun deepResearch(topic: String) = startDeepResearch(topic)
         override fun runWorkflow(goal: String) = startWorkflow(goal, null)
         override fun lookCamera(question: String): String = doLook(question)
+        override fun makePlan(topic: String, details: String): String = doPlan(topic, details)
+        override fun openWindow(kind: String): String {
+            val k = kind.trim().lowercase()
+            return when {
+                k.startsWith("cam") -> {
+                    if (app.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                        "ERROR: camera permission is not allowed. Tell the user to allow Camera in Settings, Permissions."
+                    else { window.value = "camera"; "OK: the camera window is open, the user can see himself." }
+                }
+                k.startsWith("plan") -> if (planDoc.value == null) "ERROR: no plan has been made yet." else { window.value = "plan"; "OK: the plan window is open." }
+                else -> "ERROR: unknown window '$kind'. Use camera or plan."
+            }
+        }
+        override fun closeWindow(): String { window.value = null; return "OK: window closed." }
         override fun useSkill(name: String, task: String): String {
             val sk = skillStore.find(name) ?: return "ERROR: no skill named '$name'. Saved skills: " + skillStore.all().joinToString { it.name }
             return startWorkflow(task.ifBlank { name }, sk)
@@ -1766,6 +1785,26 @@ class ArinaEngine private constructor(private val app: Application) {
             "OK: " + gemini.vision(jpeg, question.ifBlank { "Describe what you see." })
         } catch (e: Exception) {
             "ERROR: could not understand the photo: ${(e.message ?: e.javaClass.simpleName).take(120)}"
+        }
+    }
+
+    /** Runs on the tool thread. Asks Gemini for a structured plan and opens the plan window. */
+    private fun doPlan(topic: String, details: String): String {
+        if (topic.isBlank()) return "ERROR: no subject given for the plan."
+        scope.launch { caption.value = "Building the plan…" }
+        val sys = "You are a planner. Write a clear, practical, realistic plan. Answer ONLY with JSON: {\"title\":\"short title\",\"summary\":\"one or two sentences\",\"steps\":[{\"t\":\"step title\",\"d\":\"one or two sentences: what exactly to do, with a time or amount where useful\"}]} with 5 to 9 steps in order. Write in the same language as the request."
+        return try {
+            val raw = gemini.generate(sys, "Subject: $topic\nExtra: $details", json = true, slow = true, role = com.arina.assistant.ai.KeyRole.Research)
+            val o = org.json.JSONObject(raw.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
+            val arr = o.optJSONArray("steps") ?: return "ERROR: the plan came back empty."
+            val steps = (0 until arr.length()).mapNotNull { i -> arr.optJSONObject(i)?.let { it.optString("t") to it.optString("d") } }.filter { it.first.isNotBlank() }
+            if (steps.isEmpty()) return "ERROR: the plan came back empty."
+            val doc = PlanDoc(o.optString("title", topic).ifBlank { topic }, o.optString("summary"), steps)
+            planDoc.value = doc
+            window.value = "plan"
+            "OK: the plan '${doc.title}' with ${steps.size} steps is now on screen. Summary: ${doc.summary} First steps: " + steps.take(3).joinToString("; ") { it.first }
+        } catch (e: Exception) {
+            "ERROR: could not build the plan: ${(e.message ?: e.javaClass.simpleName).take(120)}"
         }
     }
 

@@ -128,12 +128,14 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
             override fun onPull() { if (screen != null) screen = null else panelOpen = false }
             override fun onRotate(rad: Float) { yaw += rad * 1.8f }
             override fun onSign(name: String) {
+                if (vm.approval.value != null && (name == "Thumb_Up" || name == "Thumb_Down")) { vm.answerApproval(name == "Thumb_Up"); return }
+                if (name == "Open_Palm") { if (vm.status.value == Status.Speaking) vm.interrupt(); return }
                 when (name) {
                     "Thumb_Up" -> openScreen("voice")
                     "Victory" -> openScreen("memory")
                     "ILoveYou" -> openScreen("device")
                     "Thumb_Down" -> openScreen("vision")
-                    "Closed_Fist" -> { screen = null; panelOpen = false }
+                    "Closed_Fist" -> { screen = null; panelOpen = false; vm.window.value = null }
                 }
             }
             override fun onPoint(x: Float, y: Float) { ptr = Offset(x * area.width, y * area.height) }
@@ -156,9 +158,12 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
     }
 
     // The camera runs only while gestures are on and the classic screen is not covering the HUD.
-    val wantCamera = gestureOn && screen != "classic" && activity != null
-    LaunchedEffect(wantCamera) {
-        if (wantCamera && activity != null) engine.start(activity) else engine.stop()
+    val camWindow = vm.window.value == "camera"
+    val wantCamera = (gestureOn || camWindow) && screen != "classic" && activity != null
+    LaunchedEffect(wantCamera, camWindow) {
+        engine.stop()
+        if (!camWindow) engine.surface = null
+        if (wantCamera && activity != null) { if (camWindow) kotlinx.coroutines.delay(200); engine.start(activity) }
     }
     DisposableEffect(Unit) { onDispose { engine.close() } }
 
@@ -277,8 +282,84 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
             Dashboard(vm, screen ?: "voice", engine) { screen = null }
         }
 
+        // Windows opened by voice.
+        when (vm.window.value) {
+            "plan" -> vm.planDoc.value?.let { PlanWindow(it) { vm.window.value = null } }
+            "camera" -> CameraWindow(engine) { vm.window.value = null }
+        }
+
+        // Approval requests can be answered by thumb as well as by touch.
+        vm.approval.value?.let { a ->
+            Column(
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(16.dp).fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp)).background(Glass).border(1.dp, Amber, RoundedCornerShape(18.dp)).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(a.title, color = Amber, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Text(a.detail, color = Color.White, fontSize = 13.sp)
+                Text("Thumb up = allow   Thumb down = no", color = Cyan, fontFamily = Mono, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("ALLOW", color = Ink, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).background(Cyan).clickable { vm.answerApproval(true) }.padding(horizontal = 18.dp, vertical = 9.dp))
+                    Text("NO", color = Color.White, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Color.White.copy(alpha = .5f), RoundedCornerShape(50)).clickable { vm.answerApproval(false) }.padding(horizontal = 18.dp, vertical = 9.dp))
+                }
+            }
+        }
+
         // The pointer.
         ptr?.let { p -> Reticle(p, dwell.value) }
+    }
+}
+
+@Composable
+private fun WindowFrame(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize().background(Color(0xCC04070D)).clickable(enabled = false) {}) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(14.dp)
+                .clip(RoundedCornerShape(20.dp)).background(Glass).border(1.dp, Cyan.copy(alpha = .5f), RoundedCornerShape(20.dp)).padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(title, color = Cyan, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                Text("CLOSE", color = Cyan, fontFamily = Mono, fontSize = 12.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Cyan.copy(alpha = .6f), RoundedCornerShape(50)).clickable { onClose() }.padding(horizontal = 14.dp, vertical = 7.dp))
+            }
+            content()
+        }
+    }
+}
+
+@Composable
+private fun PlanWindow(doc: ArinaEngine.PlanDoc, onClose: () -> Unit) {
+    WindowFrame(doc.title, onClose) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (doc.summary.isNotBlank()) Text(doc.summary, color = Color.White.copy(alpha = .85f), fontSize = 14.sp)
+            doc.steps.forEachIndexed { i, (t, d) ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("%02d".format(i + 1), color = Amber, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(t, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        if (d.isNotBlank()) Text(d, color = Color.White.copy(alpha = .75f), fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CameraWindow(engine: GestureEngine, onClose: () -> Unit) {
+    WindowFrame("CAMERA", onClose) {
+        androidx.compose.ui.viewinterop.AndroidView(
+            factory = { c ->
+                androidx.camera.view.PreviewView(c).apply {
+                    scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
+                    engine.surface = surfaceProvider
+                }
+            },
+            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
+        )
     }
 }
 
