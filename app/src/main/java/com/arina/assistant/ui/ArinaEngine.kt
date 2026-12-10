@@ -589,6 +589,16 @@ class ArinaEngine private constructor(private val app: Application) {
         override fun silenceAgents(): String { com.arina.assistant.ai.AgentVoice.stop(); return "OK: the agents are quiet." }
         override fun showInterface(title: String, brief: String, style: String): String = doInterface(title, brief, style, null)
         override fun changeInterface(change: String): String = doInterface("", "", "", change)
+        override fun listScreens(): String {
+            val l = com.arina.assistant.ai.ScreenStore.list(app)
+            if (l.isEmpty()) return "No saved screens yet."
+            val f = java.text.SimpleDateFormat("d MMM HH:mm", java.util.Locale.ENGLISH)
+            return l.joinToString("\n") { "- ${it.title} (${f.format(java.util.Date(it.time))})" }
+        }
+        override fun openScreen(name: String): String {
+            val e = com.arina.assistant.ai.ScreenStore.find(app, name) ?: return "ERROR: no saved screen matches '$name'. Use list_screens."
+            return if (openSavedScreen(e.file)) "OK: '${e.title}' is open again; Sir can ask you to change it." else "ERROR: that screen could not be read."
+        }
         override fun useSkill(name: String, task: String): String {
             val sk = skillStore.find(name) ?: return "ERROR: no skill named '$name'. Saved skills: " + skillStore.all().joinToString { it.name }
             return startWorkflow(task.ifBlank { name }, sk)
@@ -1875,6 +1885,15 @@ class ArinaEngine private constructor(private val app: Application) {
         return "Now: $now. Sir is Habib Hossan Shahadat (Itoshi Kashikoi)." + if (f.isNotBlank()) " What is known about him: $f." else ""
     }
 
+    /** Opens a screen saved earlier. Also used by the SCREENS list. */
+    fun openSavedScreen(file: String): Boolean {
+        val html = com.arina.assistant.ai.ScreenStore.load(app, file) ?: return false
+        val title = com.arina.assistant.ai.ScreenStore.list(app).firstOrNull { it.file == file }?.title ?: "Entrix"
+        lastDesign = html; lastDesignTitle = title
+        scope.launch { uiPage.value = title to html; window.value = "ui" }
+        return true
+    }
+
     /** Sir tapped something on a screen Entrix designed: it reaches Entrix like a spoken request. */
     fun askFromScreen(text: String) {
         if (text.isBlank()) return
@@ -1903,7 +1922,8 @@ class ArinaEngine private constructor(private val app: Application) {
             val html = try {
                 val user = if (change == null) "TITLE: $name\nSTYLE: ${style.ifBlank { "your choice" }}\nBRIEF:\n$brief"
                 else "CURRENT HTML:\n$lastDesign\n\nCHANGE REQUEST:\n$change"
-                var raw = gemini.generate(DESIGNER, user, slow = true, role = com.arina.assistant.ai.KeyRole.Research).trim()
+                var raw = try { gemini.generate(DESIGNER, user, slow = true, role = com.arina.assistant.ai.KeyRole.Research).trim() }
+                    catch (e: Exception) { gemini.generate(DESIGNER, user, slow = true, role = com.arina.assistant.ai.KeyRole.Workflow).trim() }
                 Regex("```(?:html)?\\s*([\\s\\S]*?)```").find(raw)?.let { raw = it.groupValues[1].trim() }
                 val start = raw.indexOf("<!doctype", ignoreCase = true).takeIf { it >= 0 } ?: raw.indexOf("<html", ignoreCase = true).takeIf { it >= 0 } ?: raw.indexOf("<")
                 if (start < 0 || raw.length < 200) throw java.io.IOException("the designer returned no screen")
@@ -1912,7 +1932,7 @@ class ArinaEngine private constructor(private val app: Application) {
                 val msg = (e.message ?: e.javaClass.simpleName).take(160).replace("<", "&lt;")
                 "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;padding:24px;background:#04070d;color:#ffb84d;font-family:sans-serif'><h3>The screen could not be built</h3><p style='color:#cfe8ff'>$msg</p>"
             }
-            if (!html.contains("could not be built")) { lastDesign = html.take(120_000); lastDesignTitle = name }
+            if (!html.contains("could not be built")) { lastDesign = html.take(120_000); lastDesignTitle = name; com.arina.assistant.ai.ScreenStore.save(app, name, lastDesign) }
             scope.launch { uiPage.value = name to html; window.value = "ui"; caption.value = "" }
         }.apply { isDaemon = true }.start()
         return "OK: the designer is building the screen now; it will appear in a few seconds. Tell Sir in one short sentence what is coming, and keep helping him meanwhile."
@@ -2007,6 +2027,7 @@ class ArinaEngine private constructor(private val app: Application) {
             val stopped = meetingStop
             meetingStop = true
             show(shown.toList(), null, true)
+            if (shown.isNotEmpty()) com.arina.assistant.ai.ScreenStore.save(app, "Meeting: " + subject.take(40), com.arina.assistant.ai.MeetingPage.build(layout, theme, subject, shown.toList(), null, true, tiles))
             meetingOn = false
             liveSession.muteOutput = false
             // Everyone remembers what was discussed.

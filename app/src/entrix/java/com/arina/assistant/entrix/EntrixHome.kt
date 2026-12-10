@@ -179,6 +179,28 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
     }
 
     if (screen == "admin") { EntrixAdmin(vm) { screen = null }; return }
+    if (screen == "screens") {
+        val ctx2 = androidx.compose.ui.platform.LocalContext.current
+        var items by remember { mutableStateOf(com.arina.assistant.ai.ScreenStore.list(ctx2)) }
+        val fmt = remember { java.text.SimpleDateFormat("d MMM, HH:mm", java.util.Locale.ENGLISH) }
+        Column(Modifier.fillMaxSize().background(Ink).statusBarsPadding().navigationBarsPadding().padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("SCREENS", color = Cyan, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 16.sp, letterSpacing = 4.sp)
+                Text("CLOSE", color = Cyan, fontFamily = Mono, fontSize = 12.sp, modifier = Modifier.clip(RoundedCornerShape(50)).border(1.dp, Cyan.copy(alpha = .6f), RoundedCornerShape(50)).clickable { screen = null }.padding(horizontal = 14.dp, vertical = 8.dp))
+            }
+            if (items.isEmpty()) Text("Nothing saved yet. Ask Entrix to show you something and it will be kept here.", color = Color.White.copy(alpha = .7f), fontSize = 14.sp)
+            items.forEach { e ->
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Glass).border(1.dp, Cyan.copy(alpha = .35f), RoundedCornerShape(16.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f).clickable { if (vm.openSavedScreen(e.file)) screen = null }) {
+                        Text(e.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(fmt.format(java.util.Date(e.time)), color = Color.White.copy(alpha = .55f), fontSize = 12.sp)
+                    }
+                    Text("DELETE", color = Amber, fontFamily = Mono, fontSize = 11.sp, modifier = Modifier.clickable { com.arina.assistant.ai.ScreenStore.delete(ctx2, e.file); items = com.arina.assistant.ai.ScreenStore.list(ctx2) }.padding(8.dp))
+                }
+            }
+        }
+        return
+    }
     if (screen == "settings") {
         Box(Modifier.fillMaxSize().background(Ink)) {
             Box(Modifier.fillMaxSize().statusBarsPadding().padding(top = 52.dp).navigationBarsPadding()) { settings() }
@@ -238,6 +260,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                 )
             }
             if (gestureOn) CameraHud(engine)
+            Text("SCREENS", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "screens" }.padding(horizontal = 10.dp, vertical = 6.dp))
             Text("SETTINGS", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "settings" }.padding(horizontal = 10.dp, vertical = 6.dp))
             Text("ADMIN", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
