@@ -568,12 +568,8 @@ class ArinaEngine private constructor(private val app: Application) {
         }
         override fun endMeeting(): String { meetingStop = true; com.arina.assistant.ai.AgentVoice.stop(); return "OK: the meeting is ending. ALREADY told, say nothing." }
         override fun silenceAgents(): String { com.arina.assistant.ai.AgentVoice.stop(); return "OK: the agents are quiet." }
-        override fun showInterface(title: String, html: String): String {
-            if (html.length < 40) return "ERROR: the html was empty."
-            uiPage.value = title.ifBlank { "Entrix" } to html.take(200_000)
-            window.value = "ui"
-            return "OK: the screen '${title.take(40)}' is now shown. Send a new version with show_interface to update it."
-        }
+        override fun showInterface(title: String, brief: String, style: String): String = doInterface(title, brief, style, null)
+        override fun changeInterface(change: String): String = doInterface("", "", "", change)
         override fun useSkill(name: String, task: String): String {
             val sk = skillStore.find(name) ?: return "ERROR: no skill named '$name'. Saved skills: " + skillStore.all().joinToString { it.name }
             return startWorkflow(task.ifBlank { name }, sk)
@@ -1852,6 +1848,52 @@ class ArinaEngine private constructor(private val app: Application) {
         val key = if (prov == "gemini") keyForRole(role) else l.get(app, "key_$prov")
         val voice = l.setting(app, "vv_agent$n")
         return com.arina.assistant.ai.AgentVoice.say(prov, key, voice, "", text) == ""
+    }
+
+    @Volatile private var lastDesign: String = ""
+    @Volatile private var lastDesignTitle: String = "Entrix"
+
+    /** Sir tapped something on a screen Entrix designed: it reaches Entrix like a spoken request. */
+    fun askFromScreen(text: String) {
+        if (text.isBlank()) return
+        if (liveSession.active) liveSession.sendText("Sir tapped a button on the screen, which means he asks: " + text.take(300))
+    }
+
+    private val DESIGNER = """
+        You are the interface designer of Entrix, a JARVIS-like personal assistant. You get a brief and answer with ONE complete HTML document and nothing else (no explanation, no markdown fences).
+        RULES: Self-contained: inline <style> and <script> only; no external files, fonts, images, CDNs or network of any kind (they are blocked). Phone screen, portrait, 360 to 430 px wide, touch friendly, no horizontal scroll, min text 15px, content must never overflow. Use <meta name=viewport content="width=device-width,initial-scale=1">.
+        LOOK: futuristic holographic glass. Deep dark background with a soft radial glow, translucent cards (rgba with backdrop-filter blur, 1px glowing borders), one strong accent colour plus one secondary, rounded corners 16-22px, generous spacing, strong typographic hierarchy, a thin uppercase letter-spaced label above each section. Follow a requested style if given (blue glass, neon, amber, violet, minimal, hologram, terminal); otherwise choose what fits the content and make it feel designed, never generic.
+        MOTION: smooth CSS animations: staggered fade-and-slide entrance of cards, a gentle pulse or glow on the main element, animated progress rings or bars, subtle scanning lines or particles on the background. Use canvas or inline SVG for charts, rings, gauges, graphs and diagrams, drawn by your own JavaScript from the data in the brief. Live things must really work: clocks, countdowns, timers, stopwatches, calculators, checklists that tick, tabs that switch, sliders.
+        CONTENT: Use ONLY the facts and numbers from the brief; never invent data. Write all text in the language of the brief (Bengali text is fine, use system fonts). Make the key answer the biggest thing on the screen.
+        BUTTONS: you may add a few action buttons. A button that should make Entrix do something calls Entrix.ask('a full sentence in the user language, saying what Sir wants'); never use it for navigation inside the page (use normal JS for that).
+        When given CURRENT HTML and a CHANGE request, return the full updated document: change what was asked, keep everything else, keep working features working.
+    """.trimIndent()
+
+    /** Runs on the tool thread. A designer model writes the screen from a short brief; Entrix keeps talking meanwhile. */
+    private fun doInterface(title: String, brief: String, style: String, change: String?): String {
+        if (meetingOn) return "ERROR: a meeting is running; the meeting screen is already shown."
+        if (change == null && brief.isBlank()) return "ERROR: the brief was empty."
+        if (change != null && lastDesign.isBlank()) return "ERROR: there is no screen to change yet; use show_interface first."
+        val name = (if (change == null) title.ifBlank { "Entrix" } else lastDesignTitle).take(40)
+        val building = "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>body{margin:0;height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(100% 70% at 50% 40%,#0c2a52,#04070d);color:#9fdcff;font-family:sans-serif;letter-spacing:4px;font-size:12px}.r{width:90px;height:90px;border-radius:50%;border:3px solid transparent;border-top-color:#35e6ff;border-right-color:#4da3ff;animation:s 1s linear infinite;margin-bottom:22px}.r2{position:absolute;width:56px;height:56px;border-radius:50%;border:2px solid transparent;border-bottom-color:#35e6ff;animation:s 1.6s linear infinite reverse}@keyframes s{to{transform:rotate(360deg)}}</style><div style='position:relative;display:flex;justify-content:center;align-items:center'><div class=r></div><div class=r2></div></div>BUILDING THE SCREEN"
+        scope.launch { uiPage.value = name to building; window.value = "ui"; caption.value = "Building the screen…" }
+        Thread {
+            val html = try {
+                val user = if (change == null) "TITLE: $name\nSTYLE: ${style.ifBlank { "your choice" }}\nBRIEF:\n$brief"
+                else "CURRENT HTML:\n$lastDesign\n\nCHANGE REQUEST:\n$change"
+                var raw = gemini.generate(DESIGNER, user, slow = true, role = com.arina.assistant.ai.KeyRole.Research).trim()
+                Regex("```(?:html)?\\s*([\\s\\S]*?)```").find(raw)?.let { raw = it.groupValues[1].trim() }
+                val start = raw.indexOf("<!doctype", ignoreCase = true).takeIf { it >= 0 } ?: raw.indexOf("<html", ignoreCase = true).takeIf { it >= 0 } ?: raw.indexOf("<")
+                if (start < 0 || raw.length < 200) throw java.io.IOException("the designer returned no screen")
+                raw.substring(start)
+            } catch (e: Exception) {
+                val msg = (e.message ?: e.javaClass.simpleName).take(160).replace("<", "&lt;")
+                "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><body style='margin:0;padding:24px;background:#04070d;color:#ffb84d;font-family:sans-serif'><h3>The screen could not be built</h3><p style='color:#cfe8ff'>$msg</p>"
+            }
+            if (!html.contains("could not be built")) { lastDesign = html.take(120_000); lastDesignTitle = name }
+            scope.launch { uiPage.value = name to html; window.value = "ui"; caption.value = "" }
+        }.apply { isDaemon = true }.start()
+        return "OK: the designer is building the screen now; it will appear in a few seconds. Tell Sir in one short sentence what is coming, and keep helping him meanwhile."
     }
 
     @Volatile private var meetingOn = false

@@ -14,7 +14,8 @@ interface ToolHooks {
     fun makePlan(topic: String, details: String): String = "ERROR: not available."
     fun openWindow(kind: String): String = "ERROR: not available."
     fun closeWindow(): String = "ERROR: not available."
-    fun showInterface(title: String, html: String): String = "ERROR: not available."
+    fun showInterface(title: String, brief: String, style: String): String = "ERROR: not available."
+    fun changeInterface(change: String): String = "ERROR: not available."
     fun askAgent(agent: Int, task: String): String = "ERROR: not available."
     fun silenceAgents(): String = "ERROR: not available."
     fun callAgents(topic: String): String = "ERROR: not available."
@@ -99,9 +100,12 @@ class ToolRunner(
             put(decl("meeting_note", "While a meeting runs: give the agents what Sir just said, word for word, so they answer it in their next turns.", listOf(Triple("text", "STRING", "What Sir said."))))
             put(decl("end_meeting", "End the running meeting now."))
             put(decl("silence_agents", "Make all helper agents stop talking right now."))
-            put(decl("show_interface", "Design and show a custom screen yourself, by writing its code. Use it whenever you start or finish a task and a visual would help: progress of a job, a result, a dashboard, a chart, a timer, a form, a checklist, a countdown, a status board, an animated 'working' scene. Write ONE complete self-contained HTML document with inline CSS and JavaScript only (no external files, no network, no images from the web). Make it beautiful: dark translucent blue glass look, rounded cards, soft glow, smooth CSS animations, large readable text, works at phone width. It replaces the previous interface when you call it again, so you can update a live screen by sending a new version.", listOf(
+            put(decl("show_interface", "Open a custom screen for Sir, like a JARVIS holographic display. You do NOT write code: a designer builds it from your brief in a few seconds, and you keep talking meanwhile. Use it for almost any answer that benefits from being seen: results, plans, comparisons, dashboards, charts, timers, schedules, checklists, trip or study boards, status of a job, a clock or countdown, a form, a calculator, a game board. Put every fact and number to show inside the brief, since the designer knows nothing else. The screen can have buttons that ask you something when tapped.", listOf(
                 Triple("title", "STRING", "Short title of the screen."),
-                Triple("html", "STRING", "The full HTML document source."))))
+                Triple("brief", "STRING", "What the screen must show and how it should feel: all the content and data, the layout idea, and the mood. Full detail, in the user's language."),
+                Triple("style", "STRING", "Optional look: blue glass, neon, amber, violet, minimal, hologram, terminal. Empty = you choose what fits."))))
+            put(decl("change_interface", "Change the screen that is open now, as Sir asks: different colours, layout, more or less detail, add a chart or a button, rename, translate, anything. The designer edits the current screen and keeps what Sir did not ask to change.", listOf(
+                Triple("change", "STRING", "Exactly what to change, in detail."))))
         }
         put(decl("open_app", "Open an installed app.", listOf(Triple("app_name", "STRING", "App name in English as shown on the phone, e.g. WhatsApp, YouTube, Camera, Chrome."))))
         put(decl("call_contact", "Call a saved contact or a phone number.", listOf(Triple("name_or_number", "STRING", "Contact name as spoken, or digits of a phone number."))))
@@ -276,7 +280,8 @@ class ToolRunner(
             "meeting_note" -> hooks.meetingNote(args.optString("text"))
             "end_meeting" -> hooks.endMeeting()
             "silence_agents" -> hooks.silenceAgents()
-            "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("html"))
+            "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("brief"), args.optString("style"))
+            "change_interface" -> hooks.changeInterface(args.optString("change"))
             "use_skill" -> hooks.useSkill(args.optString("name"), args.optString("task"))
             "save_skill" -> hooks.saveSkill(args.optString("name"), args.optString("when"), args.optString("steps"))
             "list_skills" -> hooks.listSkills()

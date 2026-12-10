@@ -304,7 +304,7 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         when (vm.window.value) {
             "plan" -> vm.planDoc.value?.let { PlanWindow(it) { vm.window.value = null } }
             "camera" -> CameraWindow(engine) { vm.window.value = null }
-            "ui" -> vm.uiPage.value?.let { UiWindow(it.first, it.second) { vm.window.value = null } }
+            "ui" -> vm.uiPage.value?.let { UiWindow(it.first, it.second, { t -> vm.askFromScreen(t) }) { vm.window.value = null } }
         }
 
         // Approval requests can be answered by thumb as well as by touch.
@@ -368,7 +368,7 @@ private fun PlanWindow(doc: ArinaEngine.PlanDoc, onClose: () -> Unit) {
 }
 
 @Composable
-private fun UiWindow(title: String, html: String, onClose: () -> Unit) {
+private fun UiWindow(title: String, html: String, onAsk: (String) -> Unit, onClose: () -> Unit) {
     WindowFrame(title.uppercase(), onClose) {
         androidx.compose.ui.viewinterop.AndroidView(
             factory = { c ->
@@ -379,6 +379,10 @@ private fun UiWindow(title: String, html: String, onClose: () -> Unit) {
                     settings.allowContentAccess = false
                     settings.domStorageEnabled = false
                     settings.javaScriptCanOpenWindowsAutomatically = false
+                    addJavascriptInterface(object {
+                        @android.webkit.JavascriptInterface
+                        fun ask(text: String) { post { onAsk(text) } }
+                    }, "Entrix")
                     // The screen Entrix writes is closed in: nothing can be loaded from or sent to the network.
                     webViewClient = object : android.webkit.WebViewClient() {
                         override fun shouldInterceptRequest(v: android.webkit.WebView?, r: android.webkit.WebResourceRequest?): android.webkit.WebResourceResponse? {
