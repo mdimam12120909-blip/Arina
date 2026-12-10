@@ -329,7 +329,7 @@ class GeminiClient(
     fun liveSystemPrompt(): String =
         personaIntro().let { intro ->
         if (Identity.storyMode) Identity.storyPrompt(intro) + "\n" + Identity.userLine() + memoryBlock()
-        else LIVE_PROMPT.replace("{INTRO}", intro).replace("{USER}", Identity.userLine()) + memoryBlock() + skillsBlock() }
+        else LIVE_PROMPT.replace("{INTRO}", intro).replace("{USER}", Identity.userLine()) + memoryBlock() + skillsBlock() + Identity.extraLive() }
 
     fun chat(userText: String): Reply =
         converse(JSONArray().put(JSONObject().put("text", userText)), audio = false)

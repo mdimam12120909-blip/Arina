@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.graphics.SolidColor
+import com.arina.assistant.ai.AgentRoster
 import com.arina.assistant.ai.EntrixLocal
 import com.arina.assistant.ui.ArinaEngine
 
@@ -78,11 +80,13 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
         val typed = remember { mutableStateMapOf<String, String>() }
         val prov = remember { mutableStateMapOf<String, String>() }
         fun saved(name: String) = EntrixLocal.get(ctx, name).isNotBlank()
+        val roster = remember { mutableStateListOf<AgentRoster.Agent>().apply { addAll(AgentRoster.load(ctx)) } }
         fun provOf(spk: String) = prov[spk] ?: EntrixLocal.setting(ctx, "vp_$spk", "gemini")
 
-        Text("Each one has its own Gemini key and its own voice. Gemini voice: type the voice name (for example Puck, Kore, Charon, Aoede). Cartesia or Fish: type the voice ID.", color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
-        listOf("entrix" to "Entrix (main)", "agent1" to "Agent 1 (researcher)", "agent2" to "Agent 2 (planner)", "agent3" to "Agent 3 (phone helper)").forEach { (spk, label) ->
-            Text(label, color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+        Text("Gemini voice: type the voice name (for example Puck, Kore, Charon, Aoede, Fenrir, Leda, Orus, Zephyr). Cartesia or Fish: type the voice ID.", color = Color.White.copy(alpha = .65f), fontSize = 12.sp)
+        Text("Entrix (main)", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+        run {
+            val spk = "entrix"
             val gk = "gemini_$spk"
             Field("Gemini API key" + if (saved(gk)) "  - saved" else "", typed[gk].orEmpty(), true) { typed[gk] = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -93,6 +97,34 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
             val vk = "vv_$spk"
             Field(if (provOf(spk) == "gemini") "Voice name" else "Voice ID", typed[vk] ?: EntrixLocal.setting(ctx, vk), false) { typed[vk] = it }
         }
+
+        Text("Agent keys (agents take these in turn, so more agents than keys is fine)", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+        listOf("gemini_agent1" to "Key 1 (research jobs)", "gemini_agent2" to "Key 2 (planning and writing)", "gemini_agent3" to "Key 3 (phone and daily life)").forEach { (gk, label) ->
+            Field(label + if (saved(gk)) "  - saved" else "", typed[gk].orEmpty(), true) { typed[gk] = it }
+        }
+
+        Text("Team", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
+        roster.forEach { a ->
+            var nm by remember(a.id) { mutableStateOf(a.name) }
+            var ds by remember(a.id) { mutableStateOf(a.desc) }
+            var pv by remember(a.id) { mutableStateOf(a.prov) }
+            var vc by remember(a.id) { mutableStateOf(a.voice) }
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).border(1.dp, Cyan.copy(alpha = .3f), RoundedCornerShape(16.dp)).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Field("Nickname (what Sir calls it)", nm, false) { nm = it; a.name = it }
+                Field("Who it is: job, expertise, personality", ds, false) { ds = it; a.desc = it }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("gemini" to "GEMINI", "cartesia" to "CARTESIA", "fish" to "FISH").forEach { (id, l) ->
+                        Chip(l, if (pv == id) Amber else Cyan.copy(alpha = .5f)) { pv = id; a.prov = id }
+                    }
+                }
+                Field(if (pv == "gemini") "Voice name" else "Voice ID", vc, false) { vc = it; a.voice = it }
+                if (roster.size > 1) Chip("REMOVE", Amber) { roster.remove(a); AgentRoster.forget(ctx, a.id) }
+            }
+        }
+        if (roster.size < AgentRoster.MAX) Chip("+ ADD AGENT", Cyan) { roster.add(AgentRoster.newAgent(roster, "", "")) }
 
         Text("Voice service keys (only if you use them)", color = Cyan, fontFamily = Mono, fontSize = 13.sp)
         listOf("key_cartesia" to "Cartesia API key", "key_fish" to "Fish Audio API key").forEach { (k, label) ->
@@ -106,6 +138,7 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
             }
             prov.forEach { (spk, v) -> EntrixLocal.setSetting(ctx, "vp_$spk", v) }
             typed.keys.filter { it.startsWith("gemini_") || it.startsWith("key_") }.forEach { typed[it] = "" }
+            AgentRoster.save(ctx, roster.toList())
             vm.reloadLocalKeys()
             msg = "Saved on this phone. Restart the voice (tap the orb twice) to use the new voice."
         }

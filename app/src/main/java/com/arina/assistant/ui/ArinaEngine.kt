@@ -558,9 +558,28 @@ class ArinaEngine private constructor(private val app: Application) {
             }
         }
         override fun closeWindow(): String { window.value = null; return "OK: window closed." }
-        override fun askAgent(agent: Int, task: String): String = doAgent(agent.coerceIn(1, 3), task)
-        override fun callAgents(topic: String): String = doMeeting(topic, "call", "blue", 1, true)
-        override fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int): String = doMeeting(topic, layout, theme, rounds, false)
+        override fun askAgent(agent: String, task: String): String = doAgent(agent, task)
+        override fun listAgents(): String = com.arina.assistant.ai.AgentRoster.load(app).mapIndexed { i, a -> "${i + 1}. ${a.name}: ${a.desc}" }.joinToString("\n")
+        override fun addAgent(name: String, description: String, voice: String): String {
+            val list = com.arina.assistant.ai.AgentRoster.load(app)
+            if (list.size >= com.arina.assistant.ai.AgentRoster.MAX) return "ERROR: the team is full (${com.arina.assistant.ai.AgentRoster.MAX} agents). Remove one first."
+            if (name.isBlank()) return "ERROR: the agent needs a nickname."
+            if (com.arina.assistant.ai.AgentRoster.indexOf(list, name) >= 0) return "ERROR: there is already an agent with that name."
+            val a = com.arina.assistant.ai.AgentRoster.newAgent(list, name, description, voice)
+            com.arina.assistant.ai.AgentRoster.save(app, list + a)
+            return "OK: ${a.name} joined the team (voice ${a.voice}). Sir can change its voice in Admin."
+        }
+        override fun removeAgent(name: String): String {
+            val list = com.arina.assistant.ai.AgentRoster.load(app)
+            val i = com.arina.assistant.ai.AgentRoster.indexOf(list, name)
+            if (i < 0) return "ERROR: no agent called '$name'."
+            if (list.size <= 1) return "ERROR: at least one agent must stay."
+            com.arina.assistant.ai.AgentRoster.forget(app, list[i].id)
+            com.arina.assistant.ai.AgentRoster.save(app, list.filterIndexed { k, _ -> k != i })
+            return "OK: ${list[i].name} left the team."
+        }
+        override fun callAgents(topic: String): String = doMeeting(topic, "call", "blue", 1, true, "")
+        override fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int, members: String): String = doMeeting(topic, layout, theme, rounds, false, members)
         override fun meetingNote(text: String): String {
             if (!meetingOn) return "ERROR: no meeting is running."
             if (text.isBlank()) return "ERROR: nothing to note."
@@ -1840,18 +1859,21 @@ class ArinaEngine private constructor(private val app: Application) {
         }
     }
 
-    /** Speaks [text] in helper agent [n]'s own voice, blocking until done. True if it was spoken. */
-    private fun speakAs(n: Int, text: String): Boolean {
+    private val agentRoles = listOf(com.arina.assistant.ai.KeyRole.Research, com.arina.assistant.ai.KeyRole.Workflow, com.arina.assistant.ai.KeyRole.Agent)
+
+    /** Speaks [text] in the agent's own voice, blocking until done. True if it was spoken. Agents beyond the third share the three agent keys in turn. */
+    private fun speakAs(a: com.arina.assistant.ai.AgentRoster.Agent, idx: Int, text: String): Boolean {
         val l = com.arina.assistant.ai.EntrixLocal
-        val prov = l.setting(app, "vp_agent$n", "gemini")
-        val role = when (n) { 1 -> com.arina.assistant.ai.KeyRole.Research; 2 -> com.arina.assistant.ai.KeyRole.Workflow; else -> com.arina.assistant.ai.KeyRole.Agent }
-        val key = if (prov == "gemini") keyForRole(role) else l.get(app, "key_$prov")
-        val voice = l.setting(app, "vv_agent$n")
-        return com.arina.assistant.ai.AgentVoice.say(prov, key, voice, "", text) == ""
+        val key = if (a.prov == "gemini") keyForRole(agentRoles[idx % 3]) else l.get(app, "key_${a.prov}")
+        return com.arina.assistant.ai.AgentVoice.say(a.prov, key, a.voice, "", text) == ""
     }
 
-    @Volatile private var lastDesign: String = ""
-    @Volatile private var lastDesignTitle: String = "Entrix"
+    /** What every agent should know: who Sir is, what Entrix remembers about him, and the time. */
+    private fun agentContext(): String {
+        val f = facts.take(40).joinToString("; ") { it.text }
+        val now = java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+        return "Now: $now. Sir is Habib Hossan Shahadat (Itoshi Kashikoi)." + if (f.isNotBlank()) " What is known about him: $f." else ""
+    }
 
     /** Sir tapped something on a screen Entrix designed: it reaches Entrix like a spoken request. */
     fun askFromScreen(text: String) {
@@ -1907,51 +1929,58 @@ class ArinaEngine private constructor(private val app: Application) {
      * A live group call. The app keeps strict order: one voice at a time. While one agent is speaking, the next line is already being
      * written and its voice fetched, so there are no gaps and nobody talks over anybody. The agents only discuss; they never start work.
      */
-    private fun doMeeting(topic: String, layoutIn: String, themeIn: String, roundsIn: Int, intro: Boolean): String {
+    private fun doMeeting(topic: String, layoutIn: String, themeIn: String, roundsIn: Int, intro: Boolean, membersIn: String): String {
         if (meetingOn) return "ERROR: a meeting is already running. ALREADY told, say nothing."
         val layout = layoutIn.lowercase().trim().let { if (it in setOf("call", "chat", "table")) it else "call" }
         val theme = themeIn.lowercase().trim().let { if (it in setOf("blue", "neon", "amber", "violet")) it else "blue" }
+        val everyone = com.arina.assistant.ai.AgentRoster.load(app)
+        val wanted = membersIn.split(",").map { it.trim() }.filter { it.isNotBlank() }
+        val chosen = if (wanted.isEmpty()) everyone.indices.toList() else wanted.map { com.arina.assistant.ai.AgentRoster.indexOf(everyone, it) }.filter { it >= 0 }.distinct()
+        if (chosen.isEmpty()) return "ERROR: none of those agents exist. ALREADY told, say nothing."
+        val team = chosen.map { everyone[it] }
+        val roleIdx = chosen
+        val size = team.size
         val rounds = if (intro) 1 else roundsIn.coerceIn(1, 3)
         val subject = topic.ifBlank { "what Sir needs today" }
-        val who = listOf("a careful researcher", "a planner and writer", "a practical daily-life and phone helper")
-        val persona = listOf("You are serious and love facts, but secretly funny; your friends tease you for being a know-it-all.", "You are quick-witted, organised and a bit sarcastic in a friendly way.", "You are cheerful, love jokes and practical shortcuts, and tease everybody kindly.")
-        val roles = listOf(com.arina.assistant.ai.KeyRole.Research, com.arina.assistant.ai.KeyRole.Workflow, com.arina.assistant.ai.KeyRole.Agent)
+        val shortRoles = team.map { it.desc.substringBefore('.').take(28).ifBlank { "agent" } }
+        val tiles = team.indices.map { team[it].name to shortRoles[it] }
         meetingOn = true; meetingStop = false; meetingNotes.clear(); meetingEpoch = 0
         liveSession.muteOutput = true
         com.arina.assistant.ai.AgentVoice.stop()
         val queue = java.util.concurrent.ArrayBlockingQueue<MeetItem>(1)
         val ctx = mutableListOf<com.arina.assistant.ai.MeetingPage.Turn>()
-        val l = com.arina.assistant.ai.EntrixLocal
         fun show(turns: List<com.arina.assistant.ai.MeetingPage.Turn>, speaking: String?, ended: Boolean) {
-            val html = com.arina.assistant.ai.MeetingPage.build(layout, theme, subject, turns, speaking, ended)
+            val html = com.arina.assistant.ai.MeetingPage.build(layout, theme, subject, turns, speaking, ended, tiles)
             scope.launch { uiPage.value = "Meeting" to html; window.value = "ui" }
         }
         show(emptyList(), null, false)
+        val context = agentContext()
 
         // Producer: writes the next line and fetches its voice while the current one is still being spoken.
         Thread {
             try {
-                val total = rounds * 3
+                val total = rounds * size
                 for (k in 0 until total) {
                     if (meetingStop) break
                     while (true) { val note = meetingNotes.poll() ?: break; ctx.add(com.arina.assistant.ai.MeetingPage.Turn("Sir", note)); queue.put(MeetItem(0, note, null)) }
                     val e0 = meetingEpoch
-                    val n = k % 3 + 1
-                    val mates = (1..3).filter { it != n }.joinToString(" and ") { "Agent $it" }
+                    val i = k % size
+                    val a = team[i]
+                    val mates = team.filter { it !== a }.joinToString(" and ") { it.name }.ifBlank { "nobody else" }
                     val phase = when {
                         intro -> "Say who you are in a few words, give one useful thought about the topic, then ask Sir ONE short question from your own area."
-                        k < 3 -> "Give your own view on the topic."
+                        k < size -> "Give your own view on the topic."
                         else -> "Answer what your teammates and Sir said: agree, challenge or build on it. If Sir spoke, answer him first."
                     }
-                    val sys = "You are Agent $n, ${who[n - 1]}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. ${persona[n - 1]} Speak natural spoken Bangla (চলিত ভাষা) like close friends chatting in a group call: short, warm, funny; light teasing of Sir and of your teammates is welcome (never rude), small reactions like হা হা or আরে ভাই are fine. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
+                    val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(500)
+                    val sys = "You are ${a.name}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. Who you are: ${a.desc} $context ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like close friends chatting in a group call: short, warm, funny; light teasing of Sir and of your teammates is welcome (never rude), small reactions like হা হা or আরে ভাই are fine. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
                     val user = "Topic: $subject\nSo far:\n" + (if (ctx.isEmpty()) "(nobody has spoken yet)" else ctx.takeLast(8).joinToString("\n") { it.who + ": " + it.text })
-                    val line = try { gemini.generate(sys, user, role = roles[n - 1]).trim().removePrefix("Agent $n:").trim() } catch (e: Exception) { "" }
+                    val line = try { gemini.generate(sys, user, role = agentRoles[roleIdx[i] % 3]).trim().removePrefix("${a.name}:").trim() } catch (e: Exception) { "" }
                     if (line.isBlank()) continue
-                    ctx.add(com.arina.assistant.ai.MeetingPage.Turn("Agent $n", line))
-                    val prov = l.setting(app, "vp_agent$n", "gemini")
-                    val key = if (prov == "gemini") keyForRole(roles[n - 1]) else l.get(app, "key_$prov")
-                    val pcm = com.arina.assistant.ai.AgentVoice.fetch(prov, key, l.setting(app, "vv_agent$n"), "", line)
-                    queue.put(MeetItem(n, line, pcm, e0))
+                    ctx.add(com.arina.assistant.ai.MeetingPage.Turn(a.name, line))
+                    val key = if (a.prov == "gemini") keyForRole(agentRoles[roleIdx[i] % 3]) else com.arina.assistant.ai.EntrixLocal.get(app, "key_${a.prov}")
+                    val pcm = com.arina.assistant.ai.AgentVoice.fetch(a.prov, key, a.voice, "", line)
+                    queue.put(MeetItem(i + 1, line, pcm, e0))
                 }
             } catch (e: InterruptedException) { }
             runCatching { queue.put(MeetItem(-1, "", null)) }
@@ -1965,7 +1994,7 @@ class ArinaEngine private constructor(private val app: Application) {
                     val it = queue.poll(60, java.util.concurrent.TimeUnit.SECONDS) ?: break
                     if (it.n < 0) break
                     if (it.n > 0 && it.epoch < meetingEpoch) continue   // written before Sir spoke: stale, drop it
-                    val name = if (it.n == 0) "Sir" else "Agent ${it.n}"
+                    val name = if (it.n == 0) "Sir" else team[it.n - 1].name
                     shown.add(com.arina.assistant.ai.MeetingPage.Turn(name, it.text))
                     show(shown.toList(), if (it.n == 0) null else name, false)
                     scope.launch { caption.value = "$name: " + it.text.take(160) }
@@ -1980,24 +2009,31 @@ class ArinaEngine private constructor(private val app: Application) {
             show(shown.toList(), null, true)
             meetingOn = false
             liveSession.muteOutput = false
+            // Everyone remembers what was discussed.
+            val gist = shown.takeLast(6).joinToString(" | ") { it.who + ": " + it.text.take(80) }
+            if (gist.isNotBlank()) team.forEach { com.arina.assistant.ai.AgentRoster.addNote(app, it.id, "Meeting about '${subject.take(60)}': $gist") }
             if (!stopped && liveSession.active) liveSession.sendText("The meeting has ended. What was said: " + shown.joinToString(" | ") { it.who + ": " + it.text } + ". Now, as the leader, give Sir a conclusion in two short sentences in his language, and nothing more. Do not start any new task unless he asks.")
         }.apply { isDaemon = true }.start()
-        return "OK: the meeting has started on screen. The agents now speak one at a time, each in its own voice. ALREADY told. Say nothing now and do not start any other task; if Sir speaks, call meeting_note with his words."
+        return "OK: the meeting has started on screen with ${team.joinToString(", ") { it.name }}. They speak one at a time, each in its own voice. ALREADY told. Say nothing now and do not start any other task; if Sir speaks, call meeting_note with his words."
     }
 
     /** Runs on the tool thread. One helper agent works on a task with its own key and may speak the answer in its own voice. */
-    private fun doAgent(n: Int, task: String): String {
+    private fun doAgent(ref: String, task: String): String {
         if (task.isBlank()) return "ERROR: no task given."
         if (meetingOn) return "ERROR: a meeting is running; do not start other work now."
-        val role = when (n) { 1 -> com.arina.assistant.ai.KeyRole.Research; 2 -> com.arina.assistant.ai.KeyRole.Workflow; else -> com.arina.assistant.ai.KeyRole.Agent }
-        val who = when (n) { 1 -> "a careful researcher"; 2 -> "a planner and writer"; else -> "a practical daily-life and phone helper" }
-        scope.launch { caption.value = "Agent $n is working…" }
-        val sys = "You are Agent $n, $who, a friendly member of Entrix's team, talking to your close friend and boss Sir. Answer the task directly and usefully in at most 70 words of natural spoken Bangla (চলিত ভাষা) unless the task is clearly in another language; a touch of warmth or a light joke is welcome. No markdown, no lists, no greetings."
+        val roster = com.arina.assistant.ai.AgentRoster.load(app)
+        val idx = com.arina.assistant.ai.AgentRoster.indexOf(roster, ref)
+        if (idx < 0) return "ERROR: no agent called '$ref'. The team: " + roster.joinToString(", ") { it.name }
+        val a = roster[idx]
+        val role = agentRoles[idx % 3]
+        scope.launch { caption.value = "${a.name} is working…" }
+        val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(700)
+        val sys = "You are ${a.name}, a friendly member of Entrix's team, talking to your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Answer the task directly and usefully in at most 70 words of natural spoken Bangla (চলিত ভাষা) unless the task is clearly in another language; stay in your character, a touch of warmth or a light joke is welcome. Be accurate: if you do not know, say so. No markdown, no lists, no greetings."
         // While it works, the agent says so and a soft working sound plays, until the answer is ready.
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
         Thread {
             val fillers = listOf("একটু খুঁজে দেখছি, Sir।", "আমি কাজটা করছি, এক মিনিট।", "দেখছি দেখছি, একটু অপেক্ষা করুন।")
-            if (!done.get()) speakAs(n, fillers.random())
+            if (!done.get()) speakAs(a, idx, fillers.random())
             if (!done.get()) com.arina.assistant.ai.AgentVoice.startWorking()
             if (done.get()) com.arina.assistant.ai.AgentVoice.stopWorking()
         }.apply { isDaemon = true }.start()
@@ -2005,13 +2041,14 @@ class ArinaEngine private constructor(private val app: Application) {
             gemini.generate(sys, task, slow = true, role = role).trim()
         } catch (e: Exception) {
             done.set(true); com.arina.assistant.ai.AgentVoice.stopWorking()
-            return "ERROR: agent $n could not work: ${(e.message ?: e.javaClass.simpleName).take(120)}"
+            return "ERROR: ${a.name} could not work: ${(e.message ?: e.javaClass.simpleName).take(120)}"
         }
         done.set(true); com.arina.assistant.ai.AgentVoice.stopWorking()
-        if (answer.isBlank()) return "ERROR: agent $n gave no answer."
-        scope.launch { caption.value = "Agent $n: " + answer.take(160) }
-        val spoke = speakAs(n, answer)
-        return "OK: Agent $n answered" + (if (spoke) " (and spoke it aloud in its own voice)" else "") + ": " + answer
+        if (answer.isBlank()) return "ERROR: ${a.name} gave no answer."
+        com.arina.assistant.ai.AgentRoster.addNote(app, a.id, "Asked: ${task.take(120)} | I answered: ${answer.take(160)}")
+        scope.launch { caption.value = "${a.name}: " + answer.take(160) }
+        val spoke = speakAs(a, idx, answer)
+        return "OK: ${a.name} answered" + (if (spoke) " (and spoke it aloud in its own voice)" else "") + ": " + answer
     }
 
     private fun startWorkflow(goal: String, skill: com.arina.assistant.ai.Skill? = null): String {

@@ -16,10 +16,13 @@ interface ToolHooks {
     fun closeWindow(): String = "ERROR: not available."
     fun showInterface(title: String, brief: String, style: String): String = "ERROR: not available."
     fun changeInterface(change: String): String = "ERROR: not available."
-    fun askAgent(agent: Int, task: String): String = "ERROR: not available."
+    fun askAgent(agent: String, task: String): String = "ERROR: not available."
+    fun listAgents(): String = "ERROR: not available."
+    fun addAgent(name: String, description: String, voice: String): String = "ERROR: not available."
+    fun removeAgent(name: String): String = "ERROR: not available."
     fun silenceAgents(): String = "ERROR: not available."
     fun callAgents(topic: String): String = "ERROR: not available."
-    fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int): String = "ERROR: not available."
+    fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int, members: String): String = "ERROR: not available."
     fun meetingNote(text: String): String = "ERROR: not available."
     fun endMeeting(): String = "ERROR: not available."
     fun useSkill(name: String, task: String): String
@@ -87,16 +90,23 @@ class ToolRunner(
                 Triple("details", "STRING", "Any extra wishes: time available, level, goal. Empty if none."))))
             put(decl("open_window", "Open a window on screen. kind is 'camera' to show the user himself live through the front camera, or 'plan' to show the last plan again.", listOf(Triple("kind", "STRING", "camera or plan"))))
             put(decl("close_window", "Close the window that is open on screen."))
-            put(decl("ask_agent", "Hand a task to one of your three helper agents. Agent 1 is the researcher (facts, comparisons, background), agent 2 is the planner and writer (drafts, structure, step-by-step work), agent 3 is the phone and daily-life helper (reminders, practical checks, short advice). The agent works with its own brain and may speak its answer aloud in its own voice. Use it for a second opinion or to split a bigger job; you may call several agents one after another. Then tell the user in one short line what the agent found; do not repeat everything.", listOf(
-                Triple("agent", "STRING", "1, 2 or 3."),
+            put(decl("ask_agent", "Hand a task to one of your helper agents, chosen by what each one is good at (see the team list in your instructions or call list_agents). The agent works with its own brain and may speak its answer aloud in its own voice. Use it for a second opinion or to split a bigger job; you may call several agents one after another. Then tell the user in one short line what the agent found; do not repeat everything.", listOf(
+                Triple("agent", "STRING", "The agent's nickname (or its number in the list)."),
                 Triple("task", "STRING", "What the agent should do, in full, in the user's language."))))
-            put(decl("call_agents", "Call all three helper agents together as a team. Use it when the user says to call, summon or gather the agents or the team, or wants to talk with all of them (for example in Bengali: এজেন্টদের ডাকো, সবাইকে ডাকো). They come one after another, each in its own voice, introduce themselves and ask the user one question each about the topic. After calling this, stay quiet until the result says they finished, then listen to the user's answers.", listOf(
+            put(decl("call_agents", "Call all the helper agents together as a team. Use it when the user says to call, summon or gather the agents or the team, or wants to talk with all of them (for example in Bengali: এজেন্টদের ডাকো, সবাইকে ডাকো). They come one after another, each in its own voice, introduce themselves and ask the user one question each about the topic. After calling this, stay quiet until the result says they finished, then listen to the user's answers.", listOf(
                 Triple("topic", "STRING", "What the team should talk with the user about, or empty for a general hello."))))
             put(decl("hold_meeting", "Hold a live group-call meeting where the three helper agents talk with each other and with Sir, one at a time, each in its own voice, on a screen you choose. Use it when Sir wants a discussion, a meeting, a council, a debate, brainstorming or a group call with the agents. Pick a layout and a theme that fit the mood: layout 'call' (video-call tiles), 'chat' (messenger bubbles) or 'table' (round table); theme 'blue', 'neon', 'amber' or 'violet'. After calling it say NOTHING; the agents take over. While it runs, if Sir speaks, pass his words to meeting_note and stay quiet otherwise. Do not start any other task during the meeting.", listOf(
                 Triple("topic", "STRING", "What the meeting is about."),
                 Triple("layout", "STRING", "call, chat or table."),
                 Triple("theme", "STRING", "blue, neon, amber or violet."),
-                Triple("rounds", "STRING", "How many rounds of talking, 1 to 3. Default 2."))))
+                Triple("rounds", "STRING", "How many rounds of talking, 1 to 3. Default 2."),
+                Triple("members", "STRING", "Optional: only these agents, nicknames separated by commas. Empty = the whole team."))))
+            put(decl("list_agents", "List the helper agents with their nicknames and descriptions."))
+            put(decl("add_agent", "Add a new helper agent to the team when Sir asks. Give it a nickname and a description of who it is: its job, expertise and personality.", listOf(
+                Triple("name", "STRING", "The nickname Sir will call it by."),
+                Triple("description", "STRING", "Who it is: job, expertise, personality, how it talks."),
+                Triple("voice", "STRING", "Optional Gemini voice name, for example Puck, Kore, Charon, Aoede, Fenrir, Leda, Orus, Zephyr. Empty = pick one."))))
+            put(decl("remove_agent", "Remove a helper agent from the team when Sir asks.", listOf(Triple("name", "STRING", "The agent's nickname."))))
             put(decl("meeting_note", "While a meeting runs: give the agents what Sir just said, word for word, so they answer it in their next turns.", listOf(Triple("text", "STRING", "What Sir said."))))
             put(decl("end_meeting", "End the running meeting now."))
             put(decl("silence_agents", "Make all helper agents stop talking right now."))
@@ -274,9 +284,12 @@ class ToolRunner(
             "make_plan" -> hooks.makePlan(args.optString("topic"), args.optString("details"))
             "open_window" -> hooks.openWindow(args.optString("kind"))
             "close_window" -> hooks.closeWindow()
-            "ask_agent" -> hooks.askAgent(args.optString("agent").trim().toIntOrNull() ?: 1, args.optString("task"))
+            "ask_agent" -> hooks.askAgent(args.optString("agent"), args.optString("task"))
+            "list_agents" -> hooks.listAgents()
+            "add_agent" -> hooks.addAgent(args.optString("name"), args.optString("description"), args.optString("voice"))
+            "remove_agent" -> hooks.removeAgent(args.optString("name"))
             "call_agents" -> hooks.callAgents(args.optString("topic"))
-            "hold_meeting" -> hooks.holdMeeting(args.optString("topic"), args.optString("layout"), args.optString("theme"), args.optString("rounds").trim().toIntOrNull() ?: 2)
+            "hold_meeting" -> hooks.holdMeeting(args.optString("topic"), args.optString("layout"), args.optString("theme"), args.optString("rounds").trim().toIntOrNull() ?: 2, args.optString("members"))
             "meeting_note" -> hooks.meetingNote(args.optString("text"))
             "end_meeting" -> hooks.endMeeting()
             "silence_agents" -> hooks.silenceAgents()
