@@ -1888,6 +1888,18 @@ class ArinaEngine private constructor(private val app: Application) {
         return "Now: $now. Sir is Habib Hossan Shahadat (Itoshi Kashikoi)." + if (f.isNotBlank()) " What is known about him: $f." else ""
     }
 
+    @Volatile private var lastDesign: String = ""
+    @Volatile private var lastDesignTitle: String = "Entrix"
+
+    init {
+        if (com.arina.assistant.BuildConfig.ENTRIX) com.arina.assistant.ai.Identity.extraLive = {
+            val team = com.arina.assistant.ai.AgentRoster.load(app)
+            val now = java.text.SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", java.util.Locale.ENGLISH).format(java.util.Date())
+            "\n\nENTRIX TEAM (use ask_agent with the right nickname; Sir may add or remove agents with add_agent and remove_agent):\n" +
+                team.joinToString("\n") { "- ${it.name}: ${it.desc}" } + "\nNow: $now."
+        }
+    }
+
     /** Opens a screen saved earlier. Also used by the SCREENS list. */
     fun openSavedScreen(file: String): Boolean {
         val html = com.arina.assistant.ai.ScreenStore.load(app, file) ?: return false
