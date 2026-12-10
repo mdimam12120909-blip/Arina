@@ -178,6 +178,7 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         }
     }
 
+    LaunchedEffect(vm.status.value) { if (vm.status.value == Status.Listening) vm.morningBriefIfDue() }
     if (screen == "admin") { EntrixAdmin(vm) { screen = null }; return }
     if (screen == "screens") {
         val ctx2 = androidx.compose.ui.platform.LocalContext.current

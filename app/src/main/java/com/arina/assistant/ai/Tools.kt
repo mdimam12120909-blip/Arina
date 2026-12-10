@@ -17,6 +17,8 @@ interface ToolHooks {
     fun showInterface(title: String, brief: String, style: String): String = "ERROR: not available."
     fun changeInterface(change: String): String = "ERROR: not available."
     fun listScreens(): String = "ERROR: not available."
+    fun talkToAgent(name: String): String = "ERROR: not available."
+    fun endPrivateChat(): String = "ERROR: not available."
     fun openScreen(name: String): String = "ERROR: not available."
     fun askAgent(agent: String, task: String): String = "ERROR: not available."
     fun listAgents(): String = "ERROR: not available."
@@ -116,6 +118,8 @@ class ToolRunner(
                 Triple("title", "STRING", "Short title of the screen."),
                 Triple("brief", "STRING", "What the screen must show and how it should feel: all the content and data, the layout idea, and the mood. Full detail, in the user's language."),
                 Triple("style", "STRING", "Optional look: blue glass, neon, amber, violet, minimal, hologram, terminal. Empty = you choose what fits."))))
+            put(decl("talk_to_agent", "Start a private one-to-one conversation between Sir and one helper agent, when he says he wants to talk to that agent alone. You go quiet; the agent hears him directly and answers in its own voice on a chat screen. Say nothing after calling it.", listOf(Triple("name", "STRING", "The agent's nickname."))))
+            put(decl("end_private_chat", "End the private conversation with an agent when Sir is done or asks for you back."))
             put(decl("list_screens", "List the screens you designed earlier (plans, dashboards, meetings...) that are saved on the phone, newest first."))
             put(decl("open_screen", "Open a saved screen again when Sir asks to see something from before (for example yesterday's plan). Empty name = the newest one. After opening you can change it with change_interface.", listOf(Triple("name", "STRING", "Words from the screen's title."))))
             put(decl("change_interface", "Change the screen that is open now, as Sir asks: different colours, layout, more or less detail, add a chart or a button, rename, translate, anything. The designer edits the current screen and keeps what Sir did not ask to change.", listOf(
@@ -300,6 +304,8 @@ class ToolRunner(
             "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("brief"), args.optString("style"))
             "change_interface" -> hooks.changeInterface(args.optString("change"))
             "list_screens" -> hooks.listScreens()
+            "talk_to_agent" -> hooks.talkToAgent(args.optString("name"))
+            "end_private_chat" -> hooks.endPrivateChat()
             "open_screen" -> hooks.openScreen(args.optString("name"))
             "use_skill" -> hooks.useSkill(args.optString("name"), args.optString("task"))
             "save_skill" -> hooks.saveSkill(args.optString("name"), args.optString("when"), args.optString("steps"))

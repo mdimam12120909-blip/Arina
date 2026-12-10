@@ -589,6 +589,8 @@ class ArinaEngine private constructor(private val app: Application) {
         override fun silenceAgents(): String { com.arina.assistant.ai.AgentVoice.stop(); return "OK: the agents are quiet." }
         override fun showInterface(title: String, brief: String, style: String): String = doInterface(title, brief, style, null)
         override fun changeInterface(change: String): String = doInterface("", "", "", change)
+        override fun talkToAgent(name: String): String = doPrivateStart(name)
+        override fun endPrivateChat(): String = doPrivateEnd()
         override fun listScreens(): String {
             val l = com.arina.assistant.ai.ScreenStore.list(app)
             if (l.isEmpty()) return "No saved screens yet."
@@ -1365,6 +1367,7 @@ class ArinaEngine private constructor(private val app: Application) {
                 override fun onToolRunning(name: String) { scope.launch { status.value = Status.Thinking } }
                 override fun onTurn(user: String, model: String) {
                     // During a meeting every agent hears Sir directly, exactly as Entrix does.
+                    if (privateAgent >= 0 && user.isNotBlank()) privateHear(user)
                     if (meetingOn && user.isNotBlank()) { meetingNotes.add(user.take(300)); meetingEpoch++; com.arina.assistant.ai.AgentVoice.stop() }
                     scope.launch {
                         liveRetries = 0
@@ -1939,6 +1942,72 @@ class ArinaEngine private constructor(private val app: Application) {
     }
 
     @Volatile private var meetingOn = false
+
+    // ---- Private one-to-one talk with a single agent: Entrix is silent, the agent hears Sir directly. ----
+    @Volatile private var privateAgent = -1
+    private val privateTurns = java.util.Collections.synchronizedList(mutableListOf<com.arina.assistant.ai.MeetingPage.Turn>())
+
+    private fun privateRender(a: com.arina.assistant.ai.AgentRoster.Agent, speaking: String?) {
+        val html = com.arina.assistant.ai.MeetingPage.build("chat", "blue", "Private talk with ${a.name}", privateTurns.toList(), speaking, false, listOf(a.name to a.desc.substringBefore('.').take(28)))
+        scope.launch { uiPage.value = "Private talk" to html; window.value = "ui" }
+    }
+
+    private fun privateSay(idx: Int, a: com.arina.assistant.ai.AgentRoster.Agent, prompt: String) {
+        Thread {
+            val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(500)
+            val sys = "You are ${a.name}, in a private one-to-one conversation with your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like a close friend: warm, real, sometimes funny, at most 40 words; answer exactly what he said, ask back when natural. Be accurate; if you do not know, say so. No markdown."
+            val hist = privateTurns.toList().takeLast(10).joinToString("\n") { it.who + ": " + it.text }
+            val line = try { gemini.generate(sys, "Conversation so far:\n$hist\n\n$prompt", role = agentRoles[idx % 3]).trim().removePrefix("${a.name}:").trim() } catch (e: Exception) { "" }
+            if (line.isBlank() || privateAgent != idx) return@Thread
+            privateTurns.add(com.arina.assistant.ai.MeetingPage.Turn(a.name, line))
+            privateRender(a, a.name)
+            speakAs(a, idx, line)
+            if (privateAgent == idx) privateRender(a, null)
+        }.apply { isDaemon = true }.start()
+    }
+
+    private fun privateHear(user: String) {
+        val idx = privateAgent
+        val a = com.arina.assistant.ai.AgentRoster.load(app).getOrNull(idx) ?: return
+        com.arina.assistant.ai.AgentVoice.stop()
+        privateTurns.add(com.arina.assistant.ai.MeetingPage.Turn("Sir", user.take(400)))
+        privateRender(a, null)
+        privateSay(idx, a, "Sir just said: ${user.take(400)}\nReply to him now.")
+    }
+
+    private fun doPrivateStart(ref: String): String {
+        if (meetingOn) return "ERROR: a meeting is running. ALREADY told, say nothing."
+        val roster = com.arina.assistant.ai.AgentRoster.load(app)
+        val idx = com.arina.assistant.ai.AgentRoster.indexOf(roster, ref)
+        if (idx < 0) return "ERROR: no agent called '$ref'. The team: " + roster.joinToString(", ") { it.name }
+        privateTurns.clear(); privateAgent = idx; liveSession.muteOutput = true
+        privateRender(roster[idx], null)
+        privateSay(idx, roster[idx], "Sir has just called you for a private talk. Greet him warmly in one short line and ask what is on his mind.")
+        return "OK: Sir is now talking privately with ${roster[idx].name}. ALREADY told. Say nothing; when he is done or wants you back, he will say so, then call end_private_chat."
+    }
+
+    private fun doPrivateEnd(): String {
+        val idx = privateAgent
+        if (idx < 0) return "ERROR: no private talk is running."
+        privateAgent = -1; liveSession.muteOutput = false; com.arina.assistant.ai.AgentVoice.stop()
+        val a = com.arina.assistant.ai.AgentRoster.load(app).getOrNull(idx)
+        if (a != null && privateTurns.isNotEmpty()) {
+            com.arina.assistant.ai.AgentRoster.addNote(app, a.id, "Private talk with Sir: " + privateTurns.toList().takeLast(6).joinToString(" | ") { it.who + ": " + it.text.take(80) })
+            com.arina.assistant.ai.ScreenStore.save(app, "Talk with ${a.name}", com.arina.assistant.ai.MeetingPage.build("chat", "blue", "Private talk with ${a.name}", privateTurns.toList(), null, true, listOf(a.name to a.desc.substringBefore('.').take(28))))
+        }
+        return "OK: the private talk is over. Greet Sir back in one short sentence."
+    }
+
+    /** Called when the Entrix home opens a listening session: once each morning Entrix gives Sir a brief. */
+    fun morningBriefIfDue() {
+        if (!com.arina.assistant.BuildConfig.ENTRIX || !liveSession.active || meetingOn || privateAgent >= 0) return
+        val l = com.arina.assistant.ai.EntrixLocal
+        val cal = java.util.Calendar.getInstance()
+        val today = "${cal.get(java.util.Calendar.YEAR)}-${cal.get(java.util.Calendar.DAY_OF_YEAR)}"
+        if (cal.get(java.util.Calendar.HOUR_OF_DAY) !in 4..13 || l.setting(app, "brief_day") == today) return
+        l.setSetting(app, "brief_day", today)
+        liveSession.sendText("MORNING BRIEF PROTOCOL (do it once, now): greet Sir warmly with 'Sir' in one short sentence. Then call list_tasks and list_routines to learn what he has, and call show_interface with a brief for a beautiful 'Good morning, Sir' screen: today's date and a clock, his pending tasks and routines (only real ones; if none, say the day is free), and one short motivating line. Keep speaking to one or two sentences.")
+    }
     @Volatile private var meetingStop = false
     private val meetingNotes = java.util.concurrent.ConcurrentLinkedQueue<String>()
     @Volatile private var meetingEpoch = 0
