@@ -30,19 +30,24 @@ object AgentVoice {
         }
     }
 
-    /** provider: gemini (voice = voice name, key = that agent's Gemini key), cartesia or fish (voice = voice id). Returns "" when it spoke, or a short reason. */
-    fun say(provider: String, key: String, voice: String, model: String, text: String): String {
-        if (key.isBlank()) return "no key"
-        if (provider != "gemini" && voice.isBlank()) return "no voice"
+    /** Fetches the audio for [text] in the agent's voice. provider: gemini (voice = voice name), cartesia or fish (voice = voice id). Null if it could not. */
+    fun fetch(provider: String, key: String, voice: String, model: String, text: String): ByteArray? {
+        if (key.isBlank() || (provider != "gemini" && voice.isBlank())) return null
         return try {
-            stop()
             val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn" else "en"
             val pcm = if (provider == "gemini") geminiPcm(key, voice, text.take(600))
             else Gateway.client.newCall(DirectVoice.request(provider, key, text.take(500), voice, model, lang)).execute().use { r ->
-                if (!r.isSuccessful) return "HTTP ${r.code}"
+                if (!r.isSuccessful) return null
                 r.body?.bytes() ?: ByteArray(0)
             }
-            if (pcm.isEmpty()) return "empty audio"
+            if (pcm.isEmpty()) null else pcm
+        } catch (e: Exception) { null }
+    }
+
+    /** Plays raw 24 kHz audio and blocks until it is finished (or stop() is called). */
+    fun play(pcm: ByteArray) {
+        try {
+            stop()
             val frames = pcm.size / 2
             val t = AudioTrack.Builder()
                 .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
@@ -53,8 +58,15 @@ object AgentVoice {
             t.play()
             val end = System.currentTimeMillis() + frames * 1000L / 24000 + 400
             while (track === t && System.currentTimeMillis() < end && t.playbackHeadPosition < frames) Thread.sleep(80)
-            ""
-        } catch (e: Exception) { e.message?.take(100) ?: "failed" }
+        } catch (e: Exception) { }
+    }
+
+    /** Returns "" when it spoke, or a short reason. */
+    fun say(provider: String, key: String, voice: String, model: String, text: String): String {
+        if (key.isBlank()) return "no key"
+        val pcm = fetch(provider, key, voice, model, text) ?: return "no audio"
+        play(pcm)
+        return ""
     }
 
     fun stop() { val t = track; track = null; runCatching { t?.stop(); t?.release() } }
