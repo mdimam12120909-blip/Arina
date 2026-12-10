@@ -522,7 +522,11 @@ class GeminiLive(
         }
     }.apply { isDaemon = true; start() }
 
+    /** Entrix's own voice is silenced while the helper agents hold a meeting. */
+    @Volatile var muteOutput = false
+
     private fun playChunk(pcm: ByteArray) {
+        if (muteOutput) return
         out.put(pcm)
     }
 

@@ -69,5 +69,35 @@ object AgentVoice {
         return ""
     }
 
+    @Volatile private var working: Thread? = null
+
+    /** A soft repeating "working on it" blip until stopWorking(). */
+    @Synchronized fun startWorking() {
+        stopWorking()
+        val th = Thread {
+            var t: AudioTrack? = null
+            try {
+                val rate = 24000
+                val blip = ShortArray(rate * 70 / 1000) { i ->
+                    val env = Math.sin(Math.PI * i / (rate * 70 / 1000)).toFloat()
+                    (Math.sin(2 * Math.PI * 760 * i / rate) * env * 3800).toInt().toShort()
+                }
+                val gap = ShortArray(rate * 420 / 1000)
+                t = AudioTrack.Builder()
+                    .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                    .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
+                    .setBufferSizeInBytes(8192).setTransferMode(AudioTrack.MODE_STREAM).build()
+                t.play()
+                while (!Thread.currentThread().isInterrupted) { t.write(blip, 0, blip.size); t.write(gap, 0, gap.size) }
+            } catch (e: Exception) { }
+            runCatching { t?.stop(); t?.release() }
+        }
+        th.isDaemon = true
+        working = th
+        th.start()
+    }
+
+    @Synchronized fun stopWorking() { working?.interrupt(); working = null }
+
     fun stop() { val t = track; track = null; runCatching { t?.stop(); t?.release() } }
 }
