@@ -578,8 +578,9 @@ class ArinaEngine private constructor(private val app: Application) {
             com.arina.assistant.ai.AgentRoster.save(app, list.filterIndexed { k, _ -> k != i })
             return "OK: ${list[i].name} left the team."
         }
-        override fun callAgents(topic: String): String = doMeeting(topic, "call", "blue", 1, true, "")
-        override fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int, members: String): String = doMeeting(topic, layout, theme, rounds, false, members)
+        override fun callAgents(topic: String): String = doMeeting(topic, "call", "blue", 1, true, "", "talk")
+        override fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int, members: String): String = doMeeting(topic, layout, theme, rounds, false, members, "talk")
+        override fun takeVote(question: String, members: String): String = doMeeting(question, "chat", "violet", 1, false, members, "vote")
         override fun meetingNote(text: String): String {
             if (!meetingOn) return "ERROR: no meeting is running."
             if (text.isBlank()) return "ERROR: nothing to note."
@@ -2033,7 +2034,7 @@ class ArinaEngine private constructor(private val app: Application) {
      * A live group call. The app keeps strict order: one voice at a time. While one agent is speaking, the next line is already being
      * written and its voice fetched, so there are no gaps and nobody talks over anybody. The agents only discuss; they never start work.
      */
-    private fun doMeeting(topic: String, layoutIn: String, themeIn: String, roundsIn: Int, intro: Boolean, membersIn: String): String {
+    private fun doMeeting(topic: String, layoutIn: String, themeIn: String, roundsIn: Int, intro: Boolean, membersIn: String, mode: String): String {
         if (meetingOn) return "ERROR: a meeting is already running. ALREADY told, say nothing."
         val layout = layoutIn.lowercase().trim().let { if (it in setOf("call", "chat", "table")) it else "call" }
         val theme = themeIn.lowercase().trim().let { if (it in setOf("blue", "neon", "amber", "violet")) it else "blue" }
@@ -2044,7 +2045,7 @@ class ArinaEngine private constructor(private val app: Application) {
         val team = chosen.map { everyone[it] }
         val roleIdx = chosen
         val size = team.size
-        val rounds = if (intro) 1 else roundsIn.coerceIn(1, 3)
+        val rounds = if (intro || mode == "vote") 1 else roundsIn.coerceIn(1, 3)
         val subject = topic.ifBlank { "what Sir needs today" }
         val shortRoles = team.map { it.desc.substringBefore('.').take(28).ifBlank { "agent" } }
         val tiles = team.indices.map { team[it].name to shortRoles[it] }
@@ -2064,29 +2065,50 @@ class ArinaEngine private constructor(private val app: Application) {
         Thread {
             try {
                 val total = rounds * size
+                // Same facts for everyone: a quick web search (when it is available) so the talk is grounded, never invented.
+                var grounding = ""
+                if (!intro && mode != "vote") {
+                    val box = arrayOf("")
+                    val t = Thread { box[0] = runCatching { com.arina.assistant.ai.TavilySearch.search(subject, 4) }.getOrDefault("") }.apply { isDaemon = true; start() }
+                    t.join(6000)
+                    grounding = box[0].take(1400)
+                }
+                val spoken = IntArray(size)
+                var lastIdx = -1
+                var summary = ""
                 for (k in 0 until total) {
                     if (meetingStop) break
                     while (true) { val note = meetingNotes.poll() ?: break; ctx.add(com.arina.assistant.ai.MeetingPage.Turn("Sir", note)); queue.put(MeetItem(0, note, null)) }
                     val e0 = meetingEpoch
-                    val i = k % size
+                    // Balance: nobody speaks twice in a row; the first round goes to everyone once; later the one addressed by name goes next, otherwise whoever has spoken least.
+                    val others = (0 until size).filter { it != lastIdx || size == 1 }
+                    val prevAgentLine = ctx.lastOrNull { it.who != "Sir" }?.text.orEmpty()
+                    val addressed = if (k >= size) others.firstOrNull { team[it].name.length > 1 && prevAgentLine.contains(team[it].name, true) } else null
+                    val i = addressed ?: others.minWith(compareBy({ spoken[it] }, { it }))
+                    spoken[i]++; lastIdx = i
                     val a = team[i]
                     val mates = team.filter { it !== a }.joinToString(" and ") { it.name }.ifBlank { "nobody else" }
                     val stances = listOf("the careful one who checks facts and risks", "the one who wants a clear decision and next steps", "the one who thinks of the practical, human side", "the one who plays devil's advocate politely", "the one who looks for a creative alternative")
                     val phase = when {
+                        mode == "vote" -> "VOTE NOW. Begin with your choice in one or two words (yes or no, or the option you pick), then ONE short reason. Decide for yourself; do not just copy what the others chose."
                         intro -> "Say who you are in a few words, give one useful thought about the topic, then ask Sir ONE short question from your own area."
                         k < size -> "State your position in one clear sentence with one real reason. In this discussion you are ${stances[i % stances.size]}."
                         k < size * 2 -> "Do NOT just agree. Pick the weakest point or the missing risk in what was said and challenge it politely, or add what everyone overlooked. If Sir spoke, answer him first."
                         else -> "Move toward a decision: say what the group should do and the very next step. If Sir spoke, answer him first."
                     }
                     val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(500)
-                    val sys = "You are ${a.name}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. Who you are: ${a.desc} $context ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like close friends in a group call: short and real. Your tone follows the moment, like a real person: serious and careful when the topic is serious, warm when it is personal, playful only when the mood is light; joking is occasional, never every turn. Sometimes you are thoughtful, concerned, excited or calm. Write for the ear: you are being spoken aloud by a voice, so use short natural sentences in everyday spoken Bangla (চলিত), numbers written as words, no symbols, emoji, lists or English letters unless a name needs them, and commas where a person would pause. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
-                    val user = "Topic: $subject\nSo far:\n" + (if (ctx.isEmpty()) "(nobody has spoken yet)" else ctx.takeLast(8).joinToString("\n") { it.who + ": " + it.text })
+                    val sys = "You are ${a.name}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. Who you are: ${a.desc} $context ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""}${if (grounding.isNotBlank()) " Facts found online for this topic (use these for outside facts, never invent any): $grounding" else ""} Everybody gets a fair share of the talk: keep to your turn and do not dominate. Speak natural spoken Bangla (চলিত ভাষা) like close friends in a group call: short and real. Your tone follows the moment, like a real person: serious and careful when the topic is serious, warm when it is personal, playful only when the mood is light; joking is occasional, never every turn. Sometimes you are thoughtful, concerned, excited or calm. Write for the ear: you are being spoken aloud by a voice, so use short natural sentences in everyday spoken Bangla (চলিত), numbers written as words, no symbols, emoji, lists or English letters unless a name needs them, and commas where a person would pause. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
+                    val user = "Topic: $subject\n" + (if (summary.isNotBlank()) "Summary of the talk so far: $summary\n" else "") + "Latest:\n" + (if (ctx.isEmpty()) "(nobody has spoken yet)" else ctx.takeLast(if (summary.isBlank()) 8 else 4).joinToString("\n") { it.who + ": " + it.text })
                     val line = try { gemini.generate(sys, user, role = agentRoles[roleIdx[i] % 3]).trim().removePrefix("${a.name}:").trim() } catch (e: Exception) { "" }
                     if (line.isBlank()) continue
                     ctx.add(com.arina.assistant.ai.MeetingPage.Turn(a.name, line))
                     val key = if (a.prov == "gemini") keyForRole(agentRoles[roleIdx[i] % 3]) else com.arina.assistant.ai.EntrixLocal.get(app, "key_${a.prov}")
                     val pcm = com.arina.assistant.ai.AgentVoice.fetch(a.prov, key, a.voice, voiceModel(a.prov), line)
                     queue.put(MeetItem(i + 1, line, pcm, e0))
+                    // At the end of each round the talk is condensed, so a long discussion never loses its thread.
+                    if (!intro && mode != "vote" && size > 1 && (k + 1) % size == 0 && k + 1 < total) {
+                        summary = try { gemini.generate("Summarise this discussion in at most 45 words: the main positions, what is agreed, and the one open question. Plain sentences.", "Topic: $subject\n" + ctx.joinToString("\n") { it.who + ": " + it.text }, role = com.arina.assistant.ai.KeyRole.Research).trim() } catch (e: Exception) { summary }
+                    }
                 }
             } catch (e: InterruptedException) { }
             runCatching { queue.put(MeetItem(-1, "", null)) }
@@ -2121,7 +2143,7 @@ class ArinaEngine private constructor(private val app: Application) {
             if (gist.isNotBlank()) team.forEach { com.arina.assistant.ai.AgentRoster.addNote(app, it.id, "Meeting about '${subject.take(60)}': $gist") }
             var verdict = ""
             if (!stopped && shown.size >= 3) {
-                verdict = try { gemini.generate("You are Entrix, leader of the meeting. From the discussion, write the DECISION in one sentence and up to three NEXT STEPS, in spoken Bangla (চলিত), at most 55 words, plain sentences, no symbols or lists, written for the ear.", "Topic: $subject\n" + shown.joinToString("\n") { it.who + ": " + it.text }, role = com.arina.assistant.ai.KeyRole.Research).trim() } catch (e: Exception) { "" }
+                verdict = try { gemini.generate(if (mode == "vote") "You are Entrix. Count the votes cast by the agents on the question, state the result (for example 2 to 1 and which side won), and the strongest reason from each side, in spoken Bangla (চলিত), at most 55 words, plain sentences written for the ear." else "You are Entrix, leader of the meeting. From the discussion, write the DECISION in one sentence and up to three NEXT STEPS, in spoken Bangla (চলিত), at most 55 words, plain sentences, no symbols or lists, written for the ear.", "Topic: $subject\n" + shown.joinToString("\n") { it.who + ": " + it.text }, role = com.arina.assistant.ai.KeyRole.Research).trim() } catch (e: Exception) { "" }
                 if (verdict.isNotBlank()) {
                     shown.add(com.arina.assistant.ai.MeetingPage.Turn("Entrix", verdict))
                     show(shown.toList(), null, true)

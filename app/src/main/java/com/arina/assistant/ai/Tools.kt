@@ -28,6 +28,7 @@ interface ToolHooks {
     fun callAgents(topic: String): String = "ERROR: not available."
     fun holdMeeting(topic: String, layout: String, theme: String, rounds: Int, members: String): String = "ERROR: not available."
     fun meetingNote(text: String): String = "ERROR: not available."
+    fun takeVote(question: String, members: String): String = "ERROR: not available."
     fun endMeeting(): String = "ERROR: not available."
     fun useSkill(name: String, task: String): String
     fun saveSkill(name: String, whenText: String, steps: String): String
@@ -111,6 +112,9 @@ class ToolRunner(
                 Triple("description", "STRING", "Who it is: job, expertise, personality, how it talks."),
                 Triple("voice", "STRING", "Optional Gemini voice name, for example Puck, Kore, Charon, Aoede, Fenrir, Leda, Orus, Zephyr. Empty = pick one."))))
             put(decl("remove_agent", "Remove a helper agent from the team when Sir asks.", listOf(Triple("name", "STRING", "The agent's nickname."))))
+            put(decl("take_vote", "Ask the helper agents to vote on a question, one after another, each in its own voice with a one-sentence reason; the result is counted and shown. Use it when Sir wants the team to decide between options or to say yes or no. After calling it, say nothing.", listOf(
+                Triple("question", "STRING", "The question or the options to vote on."),
+                Triple("members", "STRING", "Optional: only these agents, nicknames separated by commas. Empty = the whole team."))))
             put(decl("meeting_note", "While a meeting runs: give the agents what Sir just said, word for word, so they answer it in their next turns.", listOf(Triple("text", "STRING", "What Sir said."))))
             put(decl("end_meeting", "End the running meeting now."))
             put(decl("silence_agents", "Make all helper agents stop talking right now."))
@@ -299,6 +303,7 @@ class ToolRunner(
             "call_agents" -> hooks.callAgents(args.optString("topic"))
             "hold_meeting" -> hooks.holdMeeting(args.optString("topic"), args.optString("layout"), args.optString("theme"), args.optString("rounds").trim().toIntOrNull() ?: 2, args.optString("members"))
             "meeting_note" -> hooks.meetingNote(args.optString("text"))
+            "take_vote" -> hooks.takeVote(args.optString("question"), args.optString("members"))
             "end_meeting" -> hooks.endMeeting()
             "silence_agents" -> hooks.silenceAgents()
             "show_interface" -> hooks.showInterface(args.optString("title"), args.optString("brief"), args.optString("style"))
