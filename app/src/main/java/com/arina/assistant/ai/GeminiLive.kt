@@ -106,15 +106,17 @@ class GeminiLive(
         }
     }.apply { isDaemon = true; start() }
 
-    private fun speakOne(g: Int, text: String) {
+    private fun speakOne(g: Int, text: String, modelOverride: String? = null) {
         val c = ttsCfg ?: return
         val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn" else "en"
         val t0 = System.currentTimeMillis()
-        val req = if (c.userKey.isNotEmpty()) DirectVoice.request(c.provider, c.userKey, text, c.voice, c.model, lang) else Gateway.tts(text, c.voice, c.model, lang, c.provider)
+        val req = if (c.userKey.isNotEmpty()) DirectVoice.request(c.provider, c.userKey, text, c.voice, modelOverride ?: c.model, lang) else Gateway.tts(text, c.voice, c.model, lang, c.provider)
         Gateway.client.newCall(req).execute().use { r ->
             if (!r.isSuccessful) {
                 val body = r.body?.string().orEmpty().take(160)
                 Diag.log("voice: HTTP ${r.code} $body")
+                // The newest Cartesia model may not be on this account yet: fall back once to the older one.
+                if (c.userKey.isNotEmpty() && c.provider == "cartesia" && c.model.isBlank() && modelOverride == null && r.code in 400..422 && r.code != 401 && r.code != 402 && r.code != 429) { speakOne(g, text, "sonic-3"); return }
                 if (!ttsReported && g == ttsGen) {
                     ttsReported = true
                     if (c.userKey.isEmpty()) { CartesiaState.gaveUp = true; cartesiaBroken = true }

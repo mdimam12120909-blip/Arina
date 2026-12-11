@@ -9,7 +9,7 @@ import org.json.JSONObject
 object CartesiaDirect {
     fun request(key: String, text: String, voice: String, model: String, lang: String): Request {
         val body = JSONObject()
-            .put("model_id", model.ifBlank { "sonic-3" })
+            .put("model_id", model.ifBlank { "sonic-3.6" })
             .put("transcript", text)
             .put("voice", JSONObject().put("mode", "id").put("id", voice.trim()))
             .put("language", lang)

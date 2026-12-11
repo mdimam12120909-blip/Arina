@@ -1399,7 +1399,7 @@ class ArinaEngine private constructor(private val app: Application) {
                     val k = l.get(app, "key_$prov")
                     val v = l.setting(app, "vv_entrix")
                     if (prov == "gemini" || k.isBlank() || v.isBlank()) null
-                    else GeminiLive.TtsCfg(v, "", "gemini-live-2.5-flash", userKey = k, provider = prov)
+                    else GeminiLive.TtsCfg(v, voiceModel(prov), "gemini-live-2.5-flash", userKey = k, provider = prov)
                 } else {
                 // Admin chose the second voice: Cartesia. It needs its own voice id for the chosen agent.
                 val gk = if (persona.value == Persona.Aurion) "cartesia_voice_male" else "cartesia_voice_female"
@@ -1878,8 +1878,11 @@ class ArinaEngine private constructor(private val app: Application) {
     private fun speakAs(a: com.arina.assistant.ai.AgentRoster.Agent, idx: Int, text: String): Boolean {
         val l = com.arina.assistant.ai.EntrixLocal
         val key = if (a.prov == "gemini") keyForRole(agentRoles[idx % 3]) else l.get(app, "key_${a.prov}")
-        return com.arina.assistant.ai.AgentVoice.say(a.prov, key, a.voice, "", text) == ""
+        return com.arina.assistant.ai.AgentVoice.say(a.prov, key, a.voice, voiceModel(a.prov), text) == ""
     }
+
+    /** Optional Cartesia model typed in Admin; empty means the newest. */
+    private fun voiceModel(prov: String) = if (prov == "cartesia") com.arina.assistant.ai.EntrixLocal.setting(app, "vv_cartesia_model") else ""
 
     /** What every agent should know: who Sir is, what Entrix remembers about him, and the time. */
     private fun agentContext(): String {
@@ -1967,7 +1970,7 @@ class ArinaEngine private constructor(private val app: Application) {
     private fun privateSay(idx: Int, a: com.arina.assistant.ai.AgentRoster.Agent, prompt: String) {
         Thread {
             val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(500)
-            val sys = "You are ${a.name}, in a private one-to-one conversation with your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like a close friend: warm, real, sometimes funny, at most 40 words; answer exactly what he said, ask back when natural. Be accurate; if you do not know, say so. No markdown."
+            val sys = "You are ${a.name}, in a private one-to-one conversation with your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like a close friend, at most 40 words. Your tone follows the moment, like a real person: serious and careful when the topic is serious, warm when it is personal, playful only when the mood is light; joking is occasional, never every turn. Sometimes you are thoughtful, concerned, excited or calm. Write for the ear: you are being spoken aloud by a voice, so use short natural sentences in everyday spoken Bangla (চলিত), numbers written as words, no symbols, emoji, lists or English letters unless a name needs them, and commas where a person would pause. answer exactly what he said, ask back when natural. Be accurate; if you do not know, say so. No markdown."
             val hist = privateTurns.toList().takeLast(10).joinToString("\n") { it.who + ": " + it.text }
             val line = try { gemini.generate(sys, "Conversation so far:\n$hist\n\n$prompt", role = agentRoles[idx % 3]).trim().removePrefix("${a.name}:").trim() } catch (e: Exception) { "" }
             if (line.isBlank() || privateAgent != idx) return@Thread
@@ -2068,19 +2071,21 @@ class ArinaEngine private constructor(private val app: Application) {
                     val i = k % size
                     val a = team[i]
                     val mates = team.filter { it !== a }.joinToString(" and ") { it.name }.ifBlank { "nobody else" }
+                    val stances = listOf("the careful one who checks facts and risks", "the one who wants a clear decision and next steps", "the one who thinks of the practical, human side", "the one who plays devil's advocate politely", "the one who looks for a creative alternative")
                     val phase = when {
                         intro -> "Say who you are in a few words, give one useful thought about the topic, then ask Sir ONE short question from your own area."
-                        k < size -> "Give your own view on the topic."
-                        else -> "Answer what your teammates and Sir said: agree, challenge or build on it. If Sir spoke, answer him first."
+                        k < size -> "State your position in one clear sentence with one real reason. In this discussion you are ${stances[i % stances.size]}."
+                        k < size * 2 -> "Do NOT just agree. Pick the weakest point or the missing risk in what was said and challenge it politely, or add what everyone overlooked. If Sir spoke, answer him first."
+                        else -> "Move toward a decision: say what the group should do and the very next step. If Sir spoke, answer him first."
                     }
                     val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(500)
-                    val sys = "You are ${a.name}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. Who you are: ${a.desc} $context ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like close friends chatting in a group call: short, warm, funny; light teasing of Sir and of your teammates is welcome (never rude), small reactions like হা হা or আরে ভাই are fine. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
+                    val sys = "You are ${a.name}, in a live group call with your close friend and boss Sir, Entrix and your teammates $mates. Who you are: ${a.desc} $context ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Speak natural spoken Bangla (চলিত ভাষা) like close friends in a group call: short and real. Your tone follows the moment, like a real person: serious and careful when the topic is serious, warm when it is personal, playful only when the mood is light; joking is occasional, never every turn. Sometimes you are thoughtful, concerned, excited or calm. Write for the ear: you are being spoken aloud by a voice, so use short natural sentences in everyday spoken Bangla (চলিত), numbers written as words, no symbols, emoji, lists or English letters unless a name needs them, and commas where a person would pause. Say ONLY your next turn: at most 30 words, to the group; use a teammate's name when answering him. Add something new, never repeat. Never offer to go and do work or say you will research anything; only talk. No markdown, no stage directions. $phase"
                     val user = "Topic: $subject\nSo far:\n" + (if (ctx.isEmpty()) "(nobody has spoken yet)" else ctx.takeLast(8).joinToString("\n") { it.who + ": " + it.text })
                     val line = try { gemini.generate(sys, user, role = agentRoles[roleIdx[i] % 3]).trim().removePrefix("${a.name}:").trim() } catch (e: Exception) { "" }
                     if (line.isBlank()) continue
                     ctx.add(com.arina.assistant.ai.MeetingPage.Turn(a.name, line))
                     val key = if (a.prov == "gemini") keyForRole(agentRoles[roleIdx[i] % 3]) else com.arina.assistant.ai.EntrixLocal.get(app, "key_${a.prov}")
-                    val pcm = com.arina.assistant.ai.AgentVoice.fetch(a.prov, key, a.voice, "", line)
+                    val pcm = com.arina.assistant.ai.AgentVoice.fetch(a.prov, key, a.voice, voiceModel(a.prov), line)
                     queue.put(MeetItem(i + 1, line, pcm, e0))
                 }
             } catch (e: InterruptedException) { }
@@ -2114,7 +2119,16 @@ class ArinaEngine private constructor(private val app: Application) {
             // Everyone remembers what was discussed.
             val gist = shown.takeLast(6).joinToString(" | ") { it.who + ": " + it.text.take(80) }
             if (gist.isNotBlank()) team.forEach { com.arina.assistant.ai.AgentRoster.addNote(app, it.id, "Meeting about '${subject.take(60)}': $gist") }
-            if (!stopped && liveSession.active) liveSession.sendText("The meeting has ended. What was said: " + shown.joinToString(" | ") { it.who + ": " + it.text } + ". Now, as the leader, give Sir a conclusion in two short sentences in his language, and nothing more. Do not start any new task unless he asks.")
+            var verdict = ""
+            if (!stopped && shown.size >= 3) {
+                verdict = try { gemini.generate("You are Entrix, leader of the meeting. From the discussion, write the DECISION in one sentence and up to three NEXT STEPS, in spoken Bangla (চলিত), at most 55 words, plain sentences, no symbols or lists, written for the ear.", "Topic: $subject\n" + shown.joinToString("\n") { it.who + ": " + it.text }, role = com.arina.assistant.ai.KeyRole.Research).trim() } catch (e: Exception) { "" }
+                if (verdict.isNotBlank()) {
+                    shown.add(com.arina.assistant.ai.MeetingPage.Turn("Entrix", verdict))
+                    show(shown.toList(), null, true)
+                    com.arina.assistant.ai.ScreenStore.save(app, "Meeting: " + subject.take(40), com.arina.assistant.ai.MeetingPage.build(layout, theme, subject, shown.toList(), null, true, tiles))
+                }
+            }
+            if (!stopped && liveSession.active) liveSession.sendText("The meeting has ended." + (if (verdict.isNotBlank()) " The decision and next steps are already on the screen: $verdict. Say them to Sir naturally in your own words, briefly." else " What was said: " + shown.joinToString(" | ") { it.who + ": " + it.text } + ". Give Sir a conclusion in two short sentences.") + " Do not start any new task unless he asks.")
         }.apply { isDaemon = true }.start()
         return "OK: the meeting has started on screen with ${team.joinToString(", ") { it.name }}. They speak one at a time, each in its own voice. ALREADY told. Say nothing now and do not start any other task; if Sir speaks, call meeting_note with his words."
     }
@@ -2130,7 +2144,7 @@ class ArinaEngine private constructor(private val app: Application) {
         val role = agentRoles[idx % 3]
         scope.launch { caption.value = "${a.name} is working…" }
         val mem = com.arina.assistant.ai.AgentRoster.notes(app, a.id).joinToString(" ").take(700)
-        val sys = "You are ${a.name}, a friendly member of Entrix's team, talking to your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Answer the task directly and usefully in at most 70 words of natural spoken Bangla (চলিত ভাষা) unless the task is clearly in another language; stay in your character, a touch of warmth or a light joke is welcome. Be accurate: if you do not know, say so. No markdown, no lists, no greetings."
+        val sys = "You are ${a.name}, a friendly member of Entrix's team, talking to your close friend and boss Sir. Who you are: ${a.desc} ${agentContext()} ${if (mem.isNotBlank()) "What you remember from before: $mem" else ""} Answer the task directly and usefully in at most 70 words of natural spoken Bangla (চলিত ভাষা) unless the task is clearly in another language; stay in your character. Your tone follows the moment, like a real person: serious and careful when the topic is serious, warm when it is personal, playful only when the mood is light; joking is occasional, never every turn. Sometimes you are thoughtful, concerned, excited or calm. Write for the ear: you are being spoken aloud by a voice, so use short natural sentences in everyday spoken Bangla (চলিত), numbers written as words, no symbols, emoji, lists or English letters unless a name needs them, and commas where a person would pause. Be accurate: if you do not know, say so. No markdown, no lists, no greetings."
         // While it works, the agent says so and a soft working sound plays, until the answer is ready.
         val done = java.util.concurrent.atomic.AtomicBoolean(false)
         Thread {

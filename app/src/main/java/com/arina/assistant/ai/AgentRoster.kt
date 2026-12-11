@@ -14,9 +14,9 @@ object AgentRoster {
     private fun seed(c: Context): List<Agent> {
         val l = EntrixLocal
         val d = listOf(
-            "A careful researcher who loves facts and checking things; secretly funny, and the others tease it for being a know-it-all.",
-            "A quick-witted planner and writer; organised, a little sarcastic in a friendly way.",
-            "A cheerful practical helper for daily life and the phone; loves jokes and shortcuts, teases everybody kindly.",
+            "A careful researcher who loves facts and checking things; precise, calm, occasionally dry-humoured.",
+            "A quick-thinking planner and writer; organised, direct, and the one who pushes the group to a decision.",
+            "A warm, practical helper for daily life and the phone; friendly, down to earth, jokes only when the mood is light.",
         )
         return (1..3).map { n ->
             Agent("a$n", "Agent $n", d[n - 1], l.setting(c, "vp_agent$n", "gemini"), l.setting(c, "vv_agent$n").ifBlank { VOICES[n % VOICES.size] })

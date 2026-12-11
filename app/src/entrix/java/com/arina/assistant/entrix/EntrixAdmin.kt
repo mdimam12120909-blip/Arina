@@ -131,6 +131,8 @@ fun EntrixAdmin(vm: ArinaEngine, onClose: () -> Unit) {
             Field(label + if (saved(k)) "  - saved" else "", typed[k].orEmpty(), true) { typed[k] = it }
         }
 
+        Field("Cartesia model (leave empty for the newest, Sonic 3.6)", typed["vv_cartesia_model"] ?: EntrixLocal.setting(ctx, "vv_cartesia_model"), false) { typed["vv_cartesia_model"] = it }
+
         Chip("SAVE", Amber) {
             typed.forEach { (name, v) ->
                 if (name.startsWith("vv_")) EntrixLocal.setSetting(ctx, name, v)

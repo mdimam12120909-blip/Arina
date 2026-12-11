@@ -36,9 +36,15 @@ object AgentVoice {
         return try {
             val lang = if (text.any { it in '\u0980'..'\u09FF' }) "bn" else "en"
             val pcm = if (provider == "gemini") geminiPcm(key, voice, text.take(600))
-            else Gateway.client.newCall(DirectVoice.request(provider, key, text.take(500), voice, model, lang)).execute().use { r ->
-                if (!r.isSuccessful) return null
-                r.body?.bytes() ?: ByteArray(0)
+            else {
+                var out: ByteArray? = null
+                for (m in if (provider == "cartesia" && model.isBlank()) listOf("", "sonic-3") else listOf(model)) {
+                    out = Gateway.client.newCall(DirectVoice.request(provider, key, text.take(500), voice, m, lang)).execute().use { r ->
+                        if (r.isSuccessful) r.body?.bytes() else null
+                    }
+                    if (out != null) break
+                }
+                out ?: ByteArray(0)
             }
             if (pcm.isEmpty()) null else pcm
         } catch (e: Exception) { null }
