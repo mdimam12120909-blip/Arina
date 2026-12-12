@@ -7,10 +7,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Size
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
@@ -27,10 +29,10 @@ import kotlin.math.atan2
 import kotlin.math.hypot
 
 /** One tracked hand: 21 points in mirrored 0..1 screen space, the recognised sign, and finger state. */
-class Hand(val pts: List<Pair<Float, Float>>, val sign: String, val pointing: Boolean, val open: Boolean)
+class Hand(val pts: List<Pair<Float, Float>>, val sign: String, val pointing: Boolean, val open: Boolean, val label: String = "")
 
 /** A detected face as a mirrored 0..1 box. */
-class Face(val l: Float, val t: Float, val r: Float, val b: Float)
+class Face(val l: Float, val t: Float, val r: Float, val b: Float, val kp: List<Pair<Float, Float>> = emptyList())
 
 interface GestureListener {
     fun onPush()
@@ -51,6 +53,19 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
     val faces = mutableStateOf<List<Face>>(emptyList())
     val fps = mutableIntStateOf(0)
     val error = mutableStateOf("")
+    /** Every hand in view (up to two), used by the camera studio. [hand] stays the first one for gestures. */
+    val all = mutableStateOf<List<Hand>>(emptyList())
+    /** The sign being held right now and how close it is to firing (0..1), for the live hint. */
+    val signNow = mutableStateOf("")
+    val signProg = mutableFloatStateOf(0f)
+    /** Back camera instead of front. Takes effect on the next start(). */
+    @Volatile var back = false
+    /** Run face detection on every analysed frame (the studio needs smooth eyes). */
+    @Volatile var fast = false
+    @Volatile var imgW = 480
+    @Volatile var imgH = 640
+    @Volatile private var lastBmp: Bitmap? = null
+    private var camera: Camera? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor()
@@ -72,6 +87,27 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
 
     /** When set before start(), the camera also feeds this live preview (the camera window). */
     @Volatile var surface: androidx.camera.core.Preview.SurfaceProvider? = null
+
+    init {
+        com.arina.assistant.ai.CamStudio.snapshot = {
+            lastBmp?.let { b ->
+                val o = java.io.ByteArrayOutputStream()
+                b.compress(Bitmap.CompressFormat.JPEG, 85, o)
+                o.toByteArray()
+            }
+        }
+    }
+
+    /** Zoom and torch from the camera studio. Safe to call any time. */
+    fun applyControls(zoom: Float, torch: Boolean) {
+        val c = camera ?: return
+        runCatching {
+            val zs = c.cameraInfo.zoomState.value
+            if (zs != null) com.arina.assistant.ai.CamStudio.maxZoom = zs.maxZoomRatio
+            c.cameraControl.setZoomRatio(zoom.coerceIn(zs?.minZoomRatio ?: 1f, zs?.maxZoomRatio ?: zoom))
+        }
+        runCatching { c.cameraControl.enableTorch(torch && back) }
+    }
 
     fun start(owner: LifecycleOwner) {
         if (running.value) return
@@ -99,11 +135,12 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
                         analysis.setAnalyzer(exec) { proxy -> analyze(proxy) }
                         p.unbindAll()
                         val sp = surface
-                        if (sp != null) {
+                        val sel = if (back) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
+                        camera = if (sp != null) {
                             val pv = androidx.camera.core.Preview.Builder().build()
                             pv.setSurfaceProvider(sp)
-                            p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, pv, analysis)
-                        } else p.bindToLifecycle(owner, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                            p.bindToLifecycle(owner, sel, pv, analysis)
+                        } else p.bindToLifecycle(owner, sel, analysis)
                         running.value = true
                     } catch (e: Throwable) {
                         error.value = "The camera could not start."
@@ -115,8 +152,14 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
 
     fun stop() {
         runCatching { provider?.unbindAll() }
+        camera = null
         running.value = false
         hand.value = null
+        all.value = emptyList()
+        signNow.value = ""
+        signProg.floatValue = 0f
+        com.arina.assistant.ai.CamStudio.faceCount = 0
+        com.arina.assistant.ai.CamStudio.handCount = 0
         faces.value = emptyList()
         hist.clear()
         lastAngle = null
@@ -129,6 +172,7 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
         runCatching { detector?.close() }
         recognizer = null
         detector = null
+        com.arina.assistant.ai.CamStudio.snapshot = null
         exec.shutdown()
     }
 
@@ -143,9 +187,12 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
                 m.postRotate(rot.toFloat())
                 bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
             }
+            imgW = bmp.width
+            imgH = bmp.height
+            lastBmp = bmp
             val ts = SystemClock.uptimeMillis()
             recognizer?.recognizeAsync(BitmapImageBuilder(bmp).build(), ts)
-            if (frame % 4 == 0) detector?.detectAsync(BitmapImageBuilder(bmp).build(), ts)
+            if (fast || frame % 4 == 0) detector?.detectAsync(BitmapImageBuilder(bmp).build(), ts)
         } catch (_: Throwable) {
         } finally {
             proxy.close()
@@ -156,13 +203,16 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
         val options = GestureRecognizer.GestureRecognizerOptions.builder()
             .setBaseOptions(BaseOptions.builder().setModelAssetPath("gesture_recognizer.task").build())
             .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumHands(1)
+            .setNumHands(2)
             .setResultListener { result, _ ->
-                val lm = result.landmarks().firstOrNull()
-                val top = result.gestures().firstOrNull()?.firstOrNull()
-                val sign = if (top != null && top.score() > 0.6f) top.categoryName() else "None"
-                val pts = lm?.map { Pair(1f - it.x(), it.y()) }
-                main.post { onHand(pts, sign) }
+                val flipX = !back
+                val list = result.landmarks().mapIndexed { i, lm ->
+                    val top = result.gestures().getOrNull(i)?.firstOrNull()
+                    val sign = if (top != null && top.score() > 0.6f) top.categoryName() else "None"
+                    val label = result.handednesses().getOrNull(i)?.firstOrNull()?.categoryName() ?: ""
+                    Triple(lm.map { Pair(if (flipX) 1f - it.x() else it.x(), it.y()) }, sign, label)
+                }
+                main.post { onHands(list) }
             }
             .setErrorListener { _ -> }
             .build()
@@ -177,11 +227,16 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
             .setResultListener { result, image ->
                 val w = image.width.toFloat()
                 val h = image.height.toFloat()
+                val flipX = !back
+                fun mx(x: Float) = if (flipX) 1f - x else x
                 val list = result.detections().map { d ->
                     val b = d.boundingBox()
-                    Face(1f - b.right / w, b.top / h, 1f - b.left / w, b.bottom / h)
+                    val kp = d.keypoints().orElse(emptyList()).map { Pair(mx(it.x()), it.y()) }
+                    val x1 = mx(b.left / w)
+                    val x2 = mx(b.right / w)
+                    Face(minOf(x1, x2), b.top / h, maxOf(x1, x2), b.bottom / h, kp)
                 }
-                main.post { faces.value = list }
+                main.post { faces.value = list; com.arina.assistant.ai.CamStudio.faceCount = list.size }
             }
             .setErrorListener { _ -> }
             .build()
@@ -189,6 +244,22 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
     }
 
     private fun dist(a: Pair<Float, Float>, b: Pair<Float, Float>) = hypot(a.first - b.first, a.second - b.second)
+
+    private fun fingers(p: List<Pair<Float, Float>>): Pair<Boolean, Boolean> {
+        val w = p[0]
+        fun ext(tip: Int, pip: Int) = dist(p[tip], w) > dist(p[pip], w) * 1.08f
+        val i = ext(8, 6); val m = ext(12, 10); val r = ext(16, 14); val k = ext(20, 18)
+        return Pair(i && !m && !r && !k, i && m && r && k)
+    }
+
+    private fun onHands(list: List<Triple<List<Pair<Float, Float>>, String, String>>) {
+        val valid = list.filter { it.first.size >= 21 }
+        all.value = valid.map { (p, s, l) -> val (pt, op) = fingers(p); Hand(p, s, pt, op, l) }
+        com.arina.assistant.ai.CamStudio.handCount = valid.size
+        com.arina.assistant.ai.CamStudio.handDesc = valid.joinToString(", ") { (_, s, l) -> (if (l.isNotBlank()) l.lowercase() + " hand " else "hand ") + s.lowercase().replace('_', ' ') }
+        val first = valid.firstOrNull()
+        onHand(first?.first, first?.second ?: "None")
+    }
 
     private fun onHand(p: List<Pair<Float, Float>>?, sign: String) {
         val now = SystemClock.uptimeMillis()
@@ -200,6 +271,8 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
             lastAngle = null
             signName = "None"
             signFired = false
+            signNow.value = ""
+            signProg.floatValue = 0f
             if (pointing) { pointing = false; listener.onPointEnd() }
             return
         }
@@ -239,7 +312,11 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
 
         // A held hand sign.
         if (sign != signName) { signName = sign; signSince = now; signFired = false }
-        if (sign != "None" && sign != "Pointing_Up" && !signFired && now - signSince > (if (sign == "Open_Palm") 1200 else 700)) {
+        val need = if (sign == "Open_Palm") 1200 else 700
+        val tracked = sign != "None" && sign != "Pointing_Up"
+        signNow.value = if (tracked) sign else ""
+        signProg.floatValue = if (!tracked) 0f else if (signFired) 1f else ((now - signSince).toFloat() / need).coerceIn(0f, 1f)
+        if (tracked && !signFired && now - signSince > need) {
             signFired = true
             listener.onSign(sign)
         }

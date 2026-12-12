@@ -14,6 +14,9 @@ interface ToolHooks {
     fun makePlan(topic: String, details: String): String = "ERROR: not available."
     fun openWindow(kind: String): String = "ERROR: not available."
     fun closeWindow(): String = "ERROR: not available."
+    fun cameraControl(action: String, value: String): String = "ERROR: not available."
+    fun cameraEffect(target: String, style: String, color: String, intensity: Double): String = "ERROR: not available."
+    fun cameraStatus(): String = "ERROR: not available."
     fun showInterface(title: String, brief: String, style: String): String = "ERROR: not available."
     fun changeInterface(change: String): String = "ERROR: not available."
     fun listScreens(): String = "ERROR: not available."
@@ -93,8 +96,17 @@ class ToolRunner(
             put(decl("make_plan", "Build a written plan or step-by-step guideline on any subject and show it in a window on screen. Use when the user says make a plan, a guideline, a roadmap, a study plan, a schedule for something. After it returns, say the headline of the plan in one or two sentences.", listOf(
                 Triple("topic", "STRING", "The subject of the plan, in the user's own words."),
                 Triple("details", "STRING", "Any extra wishes: time available, level, goal. Empty if none."))))
-            put(decl("open_window", "Open a window on screen. kind is 'camera' to show the user himself live through the front camera, or 'plan' to show the last plan again.", listOf(Triple("kind", "STRING", "camera or plan"))))
+            put(decl("open_window", "Open a window on screen. kind is 'camera' to open the camera studio (clean live camera, no phone camera app), 'plan' to show the last plan again, or 'gestures' to show the list of hand signs and what each does.", listOf(Triple("kind", "STRING", "camera, plan or gestures"))))
             put(decl("close_window", "Close the window that is open on screen."))
+            put(decl("camera_control", "Control the clean camera studio (open it first with open_window kind camera). Do exactly what he asks, nothing extra. Actions: 'switch' (swap front and back camera), 'front', 'back', 'zoom' (value is a number like 2, or 'in' or 'out'), 'torch' (value on or off, back camera only), 'flip' (mirror the picture left-right), 'photo' (take a picture, saved to the gallery with effects on it), 'clear' (remove all effects, or only those on the target named in value: eyes, face, hand, screen).", listOf(
+                Triple("action", "STRING", "switch, front, back, zoom, torch, flip, photo or clear."),
+                Triple("value", "STRING", "Only for zoom, torch and clear. Empty otherwise."))))
+            put(decl("camera_effect", "Add a coloured 2D/3D effect in the camera studio, drawn live on what the camera tracks. It takes a few seconds to build (a building indicator shows), so say first, in one short line, that you are building it. For a hand effect first ask him to hold his hand open facing the camera as if holding a glass, wait for his answer, then call this. Targets and styles: eyes = tomoe (three red comma marks around the pupil), ring, slit, star, spiral, glow; hand or right_hand or left_hand = spiral (spinning energy orb), plasma, fire, ice, lightning; face = aura, halo, sparkles; screen = tint, sparkles, rain. These are GENERIC looks I draw myself: when he names a character or anime effect, pick the nearest style and tell him plainly it is a similar look, not an exact copy.", listOf(
+                Triple("target", "STRING", "eyes, face, hand, right_hand, left_hand or screen."),
+                Triple("style", "STRING", "One style from the list for that target."),
+                Triple("color", "STRING", "A colour word in English such as red, blue, green, purple, gold, rainbow. Empty for the style's own colour."),
+                Triple("intensity", "NUMBER", "0.5 subtle, 1 normal, 1.5 strong."))))
+            put(decl("camera_status", "Tell what the camera studio is tracking this very second: faces seen, hands seen, which camera, zoom, effects on screen. Call it when he asks whether you can see his face or hand, instead of guessing."))
             put(decl("ask_agent", "Hand a task to one of your helper agents, chosen by what each one is good at (see the team list in your instructions or call list_agents). The agent works with its own brain and may speak its answer aloud in its own voice. Use it for a second opinion or to split a bigger job; you may call several agents one after another. Then tell the user in one short line what the agent found; do not repeat everything.", listOf(
                 Triple("agent", "STRING", "The agent's nickname (or its number in the list)."),
                 Triple("task", "STRING", "What the agent should do, in full, in the user's language."))))
@@ -296,6 +308,9 @@ class ToolRunner(
             "make_plan" -> hooks.makePlan(args.optString("topic"), args.optString("details"))
             "open_window" -> hooks.openWindow(args.optString("kind"))
             "close_window" -> hooks.closeWindow()
+            "camera_control" -> hooks.cameraControl(args.optString("action"), args.optString("value"))
+            "camera_effect" -> hooks.cameraEffect(args.optString("target"), args.optString("style"), args.optString("color"), args.optDouble("intensity", 1.0))
+            "camera_status" -> hooks.cameraStatus()
             "ask_agent" -> hooks.askAgent(args.optString("agent"), args.optString("task"))
             "list_agents" -> hooks.listAgents()
             "add_agent" -> hooks.addAgent(args.optString("name"), args.optString("description"), args.optString("voice"))

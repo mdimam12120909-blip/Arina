@@ -122,6 +122,16 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         panelOpen = false
     }
 
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun runAction(a: String) {
+        when (a) {
+            "voice", "memory", "device", "vision" -> openScreen(a)
+            "screens" -> { screen = "screens"; panelOpen = false }
+            "camera" -> { if (vm.window.value != "camera") com.arina.assistant.ai.CamStudio.reset(); vm.window.value = "camera" }
+            "mic" -> onMicClick()
+        }
+    }
+
     val listener = remember {
         object : GestureListener {
             override fun onPush() { if (screen == null) panelOpen = true }
@@ -129,14 +139,18 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
             override fun onRotate(rad: Float) { yaw += rad * 1.8f }
             override fun onSign(name: String) {
                 if (vm.approval.value != null && (name == "Thumb_Up" || name == "Thumb_Down")) { vm.answerApproval(name == "Thumb_Up"); return }
+                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                 if (name == "Open_Palm") { if (vm.status.value == Status.Speaking) vm.interrupt(); return }
-                when (name) {
-                    "Thumb_Up" -> openScreen("voice")
-                    "Victory" -> openScreen("memory")
-                    "ILoveYou" -> openScreen("device")
-                    "Thumb_Down" -> openScreen("vision")
-                    "Closed_Fist" -> { screen = null; panelOpen = false; vm.window.value = null }
+                if (name == "Closed_Fist") { screen = null; panelOpen = false; vm.window.value = null; return }
+                if (vm.window.value == "camera") {
+                    // Inside the camera studio the signs are camera shortcuts.
+                    when (name) {
+                        "Victory" -> { com.arina.assistant.ai.CamStudio.photoReq.intValue += 1; return }
+                        "Thumb_Up" -> { com.arina.assistant.ai.CamStudio.back.value = !com.arina.assistant.ai.CamStudio.back.value; com.arina.assistant.ai.CamStudio.zoom.floatValue = 1f; com.arina.assistant.ai.CamStudio.torch.value = false; return }
+                        "Thumb_Down" -> { com.arina.assistant.ai.CamStudio.effects.clear(); return }
+                    }
                 }
+                runAction(gestureAction(vm.uiPrefs, name))
             }
             override fun onPoint(x: Float, y: Float) { ptr = Offset(x * area.width, y * area.height) }
             override fun onPointEnd() { ptr = null }
@@ -160,8 +174,14 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
     // The camera runs only while gestures are on and the classic screen is not covering the HUD.
     val camWindow = vm.window.value == "camera"
     val wantCamera = (gestureOn || camWindow) && screen != "classic" && activity != null
-    LaunchedEffect(wantCamera, camWindow) {
+    val useBack = camWindow && com.arina.assistant.ai.CamStudio.back.value
+    LaunchedEffect(com.arina.assistant.ai.CamStudio.zoom.floatValue, com.arina.assistant.ai.CamStudio.torch.value, engine.running.value) {
+        if (engine.running.value) engine.applyControls(com.arina.assistant.ai.CamStudio.zoom.floatValue, com.arina.assistant.ai.CamStudio.torch.value)
+    }
+    LaunchedEffect(wantCamera, camWindow, useBack) {
         engine.stop()
+        engine.back = useBack
+        engine.fast = camWindow
         if (!camWindow) engine.surface = null
         if (wantCamera && activity != null) { if (camWindow) kotlinx.coroutines.delay(200); engine.start(activity) }
     }
@@ -259,6 +279,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                     when (status) { Status.Listening -> "LISTENING"; Status.Thinking -> "THINKING"; Status.Speaking -> "SPEAKING"; else -> "READY" },
                     color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 3.sp,
                 )
+                if (gestureOn) Text("SIGNS", color = Cyan, fontFamily = Mono, fontSize = 10.sp, letterSpacing = 2.sp,
+                    modifier = Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).border(1.dp, Cyan.copy(alpha = .5f), RoundedCornerShape(50)).clickable { vm.window.value = "gestures" }.padding(horizontal = 10.dp, vertical = 4.dp))
             }
             if (gestureOn) CameraHud(engine)
             Text("SCREENS", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
@@ -267,6 +289,12 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "settings" }.padding(horizontal = 10.dp, vertical = 6.dp))
             Text("ADMIN", color = Dim, fontFamily = Mono, fontSize = 11.sp, letterSpacing = 2.sp,
                 modifier = Modifier.clip(RoundedCornerShape(50)).clickable { screen = "admin" }.padding(horizontal = 10.dp, vertical = 6.dp))
+        }
+
+        // Live hint while a hand sign is being held.
+        if (gestureOn && engine.signNow.value.isNotBlank() && vm.window.value != "gestures") {
+            SignHint(engine.signNow.value, engine.signProg.floatValue, vm.uiPrefs, vm.window.value == "camera",
+                Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 96.dp))
         }
 
         // What Entrix just said or heard.
@@ -290,6 +318,7 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
                 contentAlignment = Alignment.Center,
             ) { Text(if (vm.micOn.value) "MIC" else "TAP", color = Cyan, fontFamily = Mono, fontWeight = FontWeight.Bold, fontSize = 13.sp) }
             Pill("PANEL", panelOpen) { panelOpen = !panelOpen }
+            
         }
 
         // Floating panel: push to open, pull to close, point at a tile or touch it.
@@ -328,7 +357,8 @@ fun EntrixHome(vm: ArinaEngine, onMicClick: () -> Unit, onPower: () -> Unit, cla
         // Windows opened by voice.
         when (vm.window.value) {
             "plan" -> vm.planDoc.value?.let { PlanWindow(it) { vm.window.value = null } }
-            "camera" -> CameraWindow(engine) { vm.window.value = null }
+            "camera" -> StudioWindow(engine) { vm.window.value = null }
+            "gestures" -> GestureLegend(vm.uiPrefs) { vm.window.value = null }
             "ui" -> vm.uiPage.value?.let { UiWindow(it.first, it.second, { t -> vm.askFromScreen(t) }) { vm.window.value = null } }
         }
 
@@ -421,21 +451,6 @@ private fun UiWindow(title: String, html: String, onAsk: (String) -> Unit, onClo
             },
             update = { w ->
                 if (w.tag != html) { w.tag = html; w.loadDataWithBaseURL(null, html, "text/html", "utf-8", null) }
-            },
-            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
-        )
-    }
-}
-
-@Composable
-private fun CameraWindow(engine: GestureEngine, onClose: () -> Unit) {
-    WindowFrame("CAMERA", onClose) {
-        androidx.compose.ui.viewinterop.AndroidView(
-            factory = { c ->
-                androidx.camera.view.PreviewView(c).apply {
-                    scaleType = androidx.camera.view.PreviewView.ScaleType.FILL_CENTER
-                    engine.surface = surfaceProvider
-                }
             },
             modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)),
         )

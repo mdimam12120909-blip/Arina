@@ -551,13 +551,23 @@ class ArinaEngine private constructor(private val app: Application) {
                 k.startsWith("cam") -> {
                     if (app.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
                         "ERROR: camera permission is not allowed. Tell the user to allow Camera in Settings, Permissions."
-                    else { window.value = "camera"; "OK: the camera window is open, the user can see himself." }
+                    else {
+                        if (window.value != "camera") com.arina.assistant.ai.CamStudio.reset()
+                        window.value = "camera"
+                        "OK: the camera studio is open (front camera, clean view). He can now ask you to switch camera, zoom, torch, photo or add effects."
+                    }
                 }
+                k.startsWith("gest") || k.startsWith("sign") -> { window.value = "gestures"; "OK: the list of hand signs is on screen. Tell him in one or two sentences the signs he asks about; do not read the whole list." }
                 k.startsWith("plan") -> if (planDoc.value == null) "ERROR: no plan has been made yet." else { window.value = "plan"; "OK: the plan window is open." }
                 else -> "ERROR: unknown window '$kind'. Use camera or plan."
             }
         }
         override fun closeWindow(): String { window.value = null; return "OK: window closed." }
+        override fun cameraControl(action: String, value: String): String = doCamControl(action, value)
+        override fun cameraEffect(target: String, style: String, color: String, intensity: Double): String = doCamEffect(target, style, color, intensity)
+        override fun cameraStatus(): String =
+            if (window.value != "camera") "The camera studio is not open, so nothing is being tracked. Open it with open_window kind camera first."
+            else com.arina.assistant.ai.CamStudio.status()
         override fun askAgent(agent: String, task: String): String = doAgent(agent, task)
         override fun listAgents(): String = com.arina.assistant.ai.AgentRoster.load(app).mapIndexed { i, a -> "${i + 1}. ${a.name}: ${a.desc}" }.joinToString("\n")
         override fun addAgent(name: String, description: String, voice: String): String {
@@ -1840,7 +1850,10 @@ class ArinaEngine private constructor(private val app: Application) {
         if (app.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
             return "ERROR: camera permission is not allowed. Tell the user to allow Camera in Settings, Permissions."
         scope.launch { caption.value = "Looking through the front camera…" }
-        val jpeg = try {
+        val jpeg = if (window.value == "camera") {
+            com.arina.assistant.ai.CamStudio.snapshot?.invoke()
+                ?: return "ERROR: the studio camera is still starting; try again in a second."
+        } else try {
             FrontCamera.capture(app)
         } catch (e: Exception) {
             return "ERROR: could not use the front camera: ${(e.message ?: e.javaClass.simpleName).take(120)}"
@@ -1849,6 +1862,85 @@ class ArinaEngine private constructor(private val app: Application) {
             "OK: " + gemini.vision(jpeg, question.ifBlank { "Describe what you see." })
         } catch (e: Exception) {
             "ERROR: could not understand the photo: ${(e.message ?: e.javaClass.simpleName).take(120)}"
+        }
+    }
+
+    private fun camReady(): String? {
+        if (app.checkSelfPermission(android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            return "ERROR: camera permission is not allowed. Tell the user to allow Camera in Settings, Permissions."
+        if (window.value != "camera") {
+            com.arina.assistant.ai.CamStudio.reset()
+            window.value = "camera"
+        }
+        return null
+    }
+
+    /** Runs on the tool thread: switch, zoom, torch, photo and clear for the camera studio. */
+    private fun doCamControl(action: String, value: String): String {
+        camReady()?.let { return it }
+        val cs = com.arina.assistant.ai.CamStudio
+        val a = action.trim().lowercase()
+        val v = value.trim().lowercase()
+        return when {
+            a == "switch" || a == "toggle" -> { cs.back.value = !cs.back.value; cs.zoom.floatValue = 1f; cs.torch.value = false; "OK: switching to the ${if (cs.back.value) "back" else "front"} camera, it takes a moment." }
+            a == "front" -> { cs.back.value = false; cs.zoom.floatValue = 1f; cs.torch.value = false; "OK: front camera." }
+            a == "back" -> { cs.back.value = true; cs.zoom.floatValue = 1f; "OK: back camera." }
+            a == "zoom" -> {
+                val cur = cs.zoom.floatValue
+                val target = when {
+                    v == "in" -> cur + 0.7f
+                    v == "out" -> cur - 0.7f
+                    v == "reset" || v == "normal" -> 1f
+                    else -> v.removeSuffix("x").toFloatOrNull() ?: return "ERROR: zoom needs a number like 2, or in or out."
+                }
+                val top = maxOf(1f, cs.maxZoom)
+                cs.zoom.floatValue = target.coerceIn(1f, top)
+                "OK: zoom ${"%.1f".format(cs.zoom.floatValue)}x" + if (target > top) " (that is the most this camera can do)." else "."
+            }
+            a == "torch" || a == "flash" || a == "light" -> {
+                if (!cs.back.value) "ERROR: the torch works only on the back camera. Offer to switch."
+                else { cs.torch.value = v != "off" && v != "false"; "OK: torch ${if (cs.torch.value) "on" else "off"}." }
+            }
+            a == "flip" || a == "mirror" -> { cs.flip.value = !cs.flip.value; "OK: picture flipped left-right." }
+            a == "photo" || a == "capture" || a == "shot" -> {
+                cs.photoResult = ""
+                cs.photoReq.intValue = cs.photoReq.intValue + 1
+                var waited = 0
+                while (cs.photoResult.isBlank() && waited < 4500) { Thread.sleep(150); waited += 150 }
+                cs.photoResult.ifBlank { "ERROR: the photo did not finish in time." }
+            }
+            a == "clear" || a == "reset" || a == "remove" -> {
+                val t = if (v.isBlank()) null else cs.targetOf(v)
+                if (t == null) { cs.effects.clear(); "OK: all effects removed." }
+                else { cs.effects.removeAll { it.target == t || (t == "hand" && it.target.startsWith("hand")) }; "OK: effects on $t removed." }
+            }
+            else -> "ERROR: unknown action '$action'. Use switch, front, back, zoom, torch, flip, photo or clear."
+        }
+    }
+
+    /** Runs on the tool thread: shows the building indicator, waits for the target to be seen, then adds the effect. */
+    private fun doCamEffect(target: String, style: String, color: String, intensity: Double): String {
+        val cs = com.arina.assistant.ai.CamStudio
+        val tg = cs.targetOf(target) ?: return "ERROR: target must be eyes, face, hand, right_hand, left_hand or screen."
+        camReady()?.let { return it }
+        val st = cs.styleOf(tg, style)
+        val col = cs.colorOf(color, tg, st)
+        val label = "$st on ${tg.replace('_', ' ')}"
+        cs.building.value = label
+        val t0 = System.currentTimeMillis()
+        try {
+            while (System.currentTimeMillis() - t0 < 7000) {
+                if (System.currentTimeMillis() - t0 >= 2600 && cs.seen(tg)) break
+                Thread.sleep(200)
+            }
+            val seen = cs.seen(tg)
+            cs.add(tg, st, col, intensity.toFloat())
+            cs.doneAt.longValue = android.os.SystemClock.uptimeMillis()
+            val note = "It is a generic '$st' look drawn by me, not an exact copy of any character's design; if he named a character or anime, say that plainly in one short line."
+            return if (seen) "OK: the effect ($label) is built and drawn live now. Tell him it is done. $note"
+            else "OK: the effect ($label) is built, but I cannot see ${tg.replace('_', ' ')} right now; it will show as soon as it comes into view. Tell him that. $note"
+        } finally {
+            cs.building.value = ""
         }
     }
 
