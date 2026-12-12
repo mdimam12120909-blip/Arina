@@ -209,7 +209,7 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
                 val list = result.landmarks().mapIndexed { i, lm ->
                     val top = result.gestures().getOrNull(i)?.firstOrNull()
                     val sign = if (top != null && top.score() > 0.6f) top.categoryName() else "None"
-                    val label = result.handednesses().getOrNull(i)?.firstOrNull()?.categoryName() ?: ""
+                    val label = handLabel(result, i)
                     Triple(lm.map { Pair(if (flipX) 1f - it.x() else it.x(), it.y()) }, sign, label)
                 }
                 main.post { onHands(list) }
@@ -244,6 +244,14 @@ class GestureEngine(private val ctx: Context, private val listener: GestureListe
     }
 
     private fun dist(a: Pair<Float, Float>, b: Pair<Float, Float>) = hypot(a.first - b.first, a.second - b.second)
+
+    /** Left or right label of hand [i]; the method name differs between MediaPipe versions, so it is looked up by name. */
+    private fun handLabel(result: Any, i: Int): String = try {
+        val m = result.javaClass.methods.firstOrNull { it.name == "handednesses" || it.name == "handedness" && it.parameterCount == 0 }
+        val lists = m?.invoke(result) as? List<*>
+        val first = (lists?.getOrNull(i) as? List<*>)?.firstOrNull()
+        first?.javaClass?.getMethod("categoryName")?.invoke(first) as? String ?: ""
+    } catch (_: Throwable) { "" }
 
     private fun fingers(p: List<Pair<Float, Float>>): Pair<Boolean, Boolean> {
         val w = p[0]
