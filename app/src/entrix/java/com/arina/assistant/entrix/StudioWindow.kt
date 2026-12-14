@@ -140,6 +140,9 @@ fun GestureLegend(prefs: android.content.SharedPreferences, onClose: () -> Unit)
                         Text(b, color = Color.White.copy(alpha = .7f), fontSize = 12.sp)
                     }
                 }
+                Text("RESET SIGNS TO DEFAULT", color = SAmber, fontFamily = SMono, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 4.dp).clip(RoundedCornerShape(50)).border(1.dp, SAmber.copy(alpha = .7f), RoundedCornerShape(50))
+                        .clickable { prefs.edit().apply { GESTURE_DEFAULTS.keys.forEach { remove("gmap_$it") } }.apply(); tick += 1f }.padding(horizontal = 14.dp, vertical = 8.dp))
                 Text("You can also just ask: \"Entrix, what does this sign do?\"", color = Color.White.copy(alpha = .55f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
