@@ -81,6 +81,13 @@ half4 main(float2 fc) {
     float flame = clamp(n * 1.6 * shape + shape * 0.35 - (p.y + 0.2) * 0.35, 0.0, 1.4);
     col = mix(uColor * 0.8, float3(1.0, 0.92, 0.55), flame * flame) * flame * 1.4;
     inten = flame;
+  } else if (uStyle > 3.5) {
+    float edge = abs(d - 1.0);
+    float n = fbm(float2(ang * 2.0 + t * 0.4, d * 3.0 - t * 1.4));
+    float flow = exp(-edge * edge * 9.0) * (0.35 + 1.1 * n);
+    float outer = exp(-max(d - 1.0, 0.0) * 2.6) * smoothstep(0.7, 1.0, d) * 0.5 * (0.5 + n);
+    inten = flow + outer;
+    col = uColor * (flow + outer) + hot * flow * flow * 0.8;
   } else {
     float fiber = fbm(float2(ang * 6.0, d * 5.0 - t * 0.15));
     float fib2 = noise(float2(ang * 22.0, d * 3.0));

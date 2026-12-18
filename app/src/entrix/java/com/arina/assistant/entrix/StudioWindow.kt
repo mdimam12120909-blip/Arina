@@ -466,6 +466,7 @@ private fun DrawScope.drawFace(c: Offset, w: Float, h: Float, fx: CamStudio.Fx, 
         }
         else -> {
             val pulse = .92f + .08f * sin(t * 3f)
+            if (shade("aura${fx.id}", c, max(w, h) * .62f * pulse * fx.power, 4f, col, t, grow, true)) return
             for (k in 0 until 4) glow(c, max(w, h) * (.8f + k * .18f) * pulse * fx.power * grow, col, .22f)
             drawOval(col.copy(alpha = .7f), Offset(c.x - w * .62f * grow, c.y - h * .68f * grow), Size(w * 1.24f * grow, h * 1.36f * grow), style = Stroke(4f))
         }
