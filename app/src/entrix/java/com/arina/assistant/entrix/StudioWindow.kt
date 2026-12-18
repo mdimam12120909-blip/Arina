@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.arina.assistant.entrix.Fx3d.shade
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.arina.assistant.ai.CamStudio
@@ -257,9 +258,12 @@ private fun savePhoto(ctx: android.content.Context, pv: androidx.camera.view.Pre
     val h = out.height.toFloat()
     val ib = androidx.compose.ui.graphics.ImageBitmap(out.width, out.height)
     val cv = androidx.compose.ui.graphics.Canvas(ib)
-    androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, cv, Size(w, h)) {
-        drawStudio(engine, SystemClock.uptimeMillis(), SystemClock.uptimeMillis() / 1000f, HashMap(smooth))
-    }
+    Fx3d.hq = false
+    try {
+        androidx.compose.ui.graphics.drawscope.CanvasDrawScope().draw(androidx.compose.ui.unit.Density(1f), androidx.compose.ui.unit.LayoutDirection.Ltr, cv, Size(w, h)) {
+            drawStudio(engine, SystemClock.uptimeMillis(), SystemClock.uptimeMillis() / 1000f, HashMap(smooth))
+        }
+    } finally { Fx3d.hq = true }
     android.graphics.Canvas(out).drawBitmap(ib.asAndroidBitmap(), 0f, 0f, null)
     val final = if (CamStudio.flip.value) {
         val m = android.graphics.Matrix().apply { preScale(-1f, 1f) }
@@ -312,7 +316,7 @@ private fun DrawScope.drawStudio(e: GestureEngine, now: Long, t: Float, smooth: 
                 val pts = if (kp.size >= 2) listOf(kp[0], kp[1]) else listOf(Pair(f.l + (f.r - f.l) * .3f, f.t + (f.b - f.t) * .38f), Pair(f.l + (f.r - f.l) * .7f, f.t + (f.b - f.t) * .38f))
                 pts.sortedBy { it.first }.forEachIndexed { i, p ->
                     val c = sm(smooth, "eye$fi$i", at(e, p.first, p.second))
-                    drawEye(c, r, fx, t + i * .3f)
+                    drawEye(c, r, fx, t + i * .3f, "eye${fx.id}_${fi}_$i")
                 }
             }
             "face" -> faces.forEachIndexed { fi, f ->
@@ -349,13 +353,13 @@ private fun DrawScope.glow(c: Offset, r: Float, col: Color, a: Float) {
     drawCircle(Brush.radialGradient(listOf(col.copy(alpha = a), col.copy(alpha = a * .35f), Color.Transparent), center = c, radius = r), r, c)
 }
 
-private fun DrawScope.drawEye(c: Offset, r: Float, fx: CamStudio.Fx, t: Float) {
+private fun DrawScope.drawEye(c: Offset, r: Float, fx: CamStudio.Fx, t: Float, key: String) {
     if (r < 2f) return
     val col = fxColor(fx, t)
     glow(c, r * 2.1f, col, .55f)
     when (fx.style) {
         "tomoe" -> {
-            drawCircle(col, r, c)
+            if (!shade(key, c, r, 3f, col, t, 1f, false)) drawCircle(col, r, c)
             drawCircle(Color.Black.copy(alpha = .85f), r, c, style = Stroke(r * .1f))
             drawCircle(Color.Black.copy(alpha = .75f), r * .62f, c, style = Stroke(r * .06f))
             drawCircle(Color.Black, r * .2f, c)
@@ -377,7 +381,7 @@ private fun DrawScope.drawEye(c: Offset, r: Float, fx: CamStudio.Fx, t: Float) {
             drawCircle(Color.White, r * .16f, c)
         }
         "slit" -> {
-            drawCircle(col, r, c)
+            if (!shade(key, c, r, 3f, col, t, 1f, false)) drawCircle(col, r, c)
             drawCircle(Color.Black.copy(alpha = .5f), r, c, style = Stroke(r * .08f))
             drawOval(Color.Black, Offset(c.x - r * .16f, c.y - r * .9f), Size(r * .32f, r * 1.8f))
             drawCircle(Color.White.copy(alpha = .8f), r * .1f, Offset(c.x - r * .35f, c.y - r * .35f))
@@ -432,7 +436,7 @@ private fun DrawScope.drawEye(c: Offset, r: Float, fx: CamStudio.Fx, t: Float) {
         }
         else -> {
             val pulse = .85f + .15f * sin(t * 4f)
-            drawCircle(col, r * pulse, c)
+            if (!shade(key, c, r * pulse, 3f, col, t, 1f, false)) drawCircle(col, r * pulse, c)
             drawCircle(Color.White.copy(alpha = .9f), r * .3f, c)
         }
     }
@@ -500,6 +504,8 @@ private fun DrawScope.drawOrb(c: Offset, r: Float, fx: CamStudio.Fx, t: Float, g
     if (r < 4f) return
     val col = fxColor(fx, t)
     val tau = 2f * PI.toFloat()
+    val style = when (fx.style) { "spiral" -> 0f; "plasma", "lightning" -> 1f; "fire" -> 2f; else -> -1f }
+    if (style >= 0f && shade("orb${fx.id}", c, r * 1.1f, style, col, t, grow, true)) return
     glow(c, r * 1.9f, col, .5f)
     when (fx.style) {
         "plasma" -> {
