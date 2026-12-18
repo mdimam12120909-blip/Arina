@@ -410,6 +410,26 @@ private fun DrawScope.drawEye(c: Offset, r: Float, fx: CamStudio.Fx, t: Float) {
             drawPath(path, col, style = Stroke(r * .12f, cap = StrokeCap.Round))
             drawCircle(Color.Black, r * .14f, c)
         }
+        "ripple" -> {
+            drawCircle(col.copy(alpha = .35f), r * .5f, c)
+            for (k in 0 until 3) {
+                val f = (t * .9f + k / 3f) % 1f
+                drawCircle(col.copy(alpha = (1f - f) * .9f), r * (.3f + f * .9f), c, style = Stroke(r * .08f))
+            }
+            drawCircle(Color.Black, r * .15f, c)
+        }
+        "heart" -> {
+            val beat = 1f + .12f * sin(t * 6f)
+            val u = r * .55f * beat
+            val path = Path().apply {
+                moveTo(c.x, c.y + u * 1.1f)
+                cubicTo(c.x - u * 2.2f, c.y - u * .2f, c.x - u * 1.1f, c.y - u * 1.6f, c.x, c.y - u * .6f)
+                cubicTo(c.x + u * 1.1f, c.y - u * 1.6f, c.x + u * 2.2f, c.y - u * .2f, c.x, c.y + u * 1.1f)
+                close()
+            }
+            drawPath(path, col)
+            drawPath(path, Color.White.copy(alpha = .6f), style = Stroke(r * .06f))
+        }
         else -> {
             val pulse = .85f + .15f * sin(t * 4f)
             drawCircle(col, r * pulse, c)
@@ -463,6 +483,11 @@ private fun DrawScope.drawScreenFx(fx: CamStudio.Fx, t: Float, grow: Float) {
             val x = ((k * 53) % 100) / 100f * size.width
             val y = (((k * 29) % 100) / 100f + t * (.5f + (k % 4) * .15f)) % 1f * size.height
             drawLine(col.copy(alpha = .6f * grow), Offset(x, y), Offset(x - 6f, y + 34f * fx.power), strokeWidth = 3f)
+        }
+        "snow" -> for (k in 0 until 50) {
+            val x = (((k * 61) % 100) / 100f + .04f * sin(t + k)) * size.width
+            val y = (((k * 31) % 100) / 100f + t * (.08f + (k % 4) * .03f)) % 1f * size.height
+            drawCircle(Color.White.copy(alpha = .85f * grow), (2.5f + (k % 4)) * fx.power, Offset(x, y))
         }
         else -> {
             drawRect(col.copy(alpha = .16f * fx.power * grow))
@@ -520,6 +545,16 @@ private fun DrawScope.drawOrb(c: Offset, r: Float, fx: CamStudio.Fx, t: Float, g
                 drawPath(path, Color.White, style = Stroke(4f, cap = StrokeCap.Round))
                 drawPath(path, col, style = Stroke(9f, cap = StrokeCap.Round), alpha = .45f)
             }
+        }
+        "galaxy" -> {
+            drawCircle(Color.Black.copy(alpha = .45f), r * .9f, c)
+            for (k in 0 until 60) {
+                val f = k / 60f
+                val a = t * (1.6f - f) + f * 9f
+                val rr = r * (.1f + f * .85f)
+                drawCircle(fxColor(fx, t, f * 3f).copy(alpha = .9f), r * (.03f + .03f * ((k * 7) % 3)), Offset(c.x + cos(a) * rr, c.y + sin(a) * rr))
+            }
+            drawCircle(Color.White, r * .12f, c)
         }
         else -> { // spiral: a spinning energy orb
             drawCircle(Brush.radialGradient(listOf(Color.White, col, col.copy(alpha = .2f)), center = c, radius = r), r * .8f, c)

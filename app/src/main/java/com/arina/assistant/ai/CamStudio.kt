@@ -31,10 +31,10 @@ object CamStudio {
     @Volatile var snapshot: (() -> ByteArray?)? = null
     private var nextId = 1
 
-    val EYE_STYLES = listOf("tomoe", "ring", "slit", "star", "spiral", "glow")
-    val HAND_STYLES = listOf("spiral", "plasma", "fire", "ice", "lightning")
+    val EYE_STYLES = listOf("tomoe", "ring", "slit", "star", "spiral", "glow", "ripple", "heart")
+    val HAND_STYLES = listOf("spiral", "plasma", "fire", "ice", "lightning", "galaxy")
     val FACE_STYLES = listOf("aura", "halo", "sparkles")
-    val SCREEN_STYLES = listOf("tint", "sparkles", "rain")
+    val SCREEN_STYLES = listOf("tint", "sparkles", "rain", "snow")
 
     fun reset() {
         back.value = false; flip.value = false; zoom.floatValue = 1f; torch.value = false
@@ -84,6 +84,9 @@ object CamStudio {
             "plasma" -> 0xFFFF4081
             "spiral" -> if (target == "eyes") 0xFFAA00FF else 0xFF2979FF
             "aura", "halo" -> 0xFF00E5FF
+            "heart" -> 0xFFFF4081
+            "galaxy" -> 0xFF7C4DFF
+            "ripple" -> 0xFF00E5FF
             else -> 0xFF00E5FF
         }
     }
